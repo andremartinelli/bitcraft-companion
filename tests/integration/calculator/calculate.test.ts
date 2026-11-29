@@ -52,6 +52,12 @@ describe('calculation as the page shows it', () => {
       ['Forestry', 'Forestry', ['R1 Rough Wood Trunk', 'R2 Rough Wood Log']],
     ])
     expect(panel.rounds[0].steps[0].waitingLabel).toBe('10 Rough Wood Trunk')
+    // Each step: what its crafts take and what they make
+    const planks = panel.rounds.at(-1)!.steps[0]
+    expect([planks.inputs.map((i) => `${i.quantity} ${i.item.name}`), planks.made]).toEqual([
+      ['20 Rough Stripped Wood'],
+      10,
+    ])
     // Nothing done yet: nothing to hide
     expect(panel.doneCount).toBe(0)
   })
@@ -76,10 +82,41 @@ describe('calculation as the page shows it', () => {
       'tratado como matéria-prima',
     ])
     expect(panel.materials.map((m) => m.item.name)).toEqual(['Rough Stripped Wood'])
-    // Stripped wood as raw material: no gathering gives it
-    expect(panel.materialGroups.map((g) => g.name)).toEqual([
-      'Outras fontes: loja, drop ou criatura',
+    // Stripped wood as raw material: no gathering gives it, so it leaves round 1
+    expect(panel.materialGroups).toEqual([])
+    expect(panel.otherSources?.entries.map((m) => m.item.name)).toEqual(['Rough Stripped Wood'])
+  })
+
+  test('"Outras fontes": the cheapest traveler, bought whole, and the Hex Coin in total', async () => {
+    const plank = await itemId('item', 1030)
+    const stripped = await itemId('item', 1020)
+    const hexCoin = await itemId('item', 1)
+    const state = {
+      ...emptyState(),
+      targets: [{ itemId: plank, quantity: 10 }],
+      choices: { [stripped]: 'raw' as const },
+      owned: { [stripped]: 5 },
+    }
+
+    // 15 of 20 stripped wood missing: 2 purchases of 10 at Brico (2 each beats Rumbagh's 3)
+    const panel = await calculate(state, charactersOnly([]))
+    const row = panel.otherSources!.entries[0]
+    expect([row.cost, row.purchaseLabel]).toEqual([
+      40,
+      'Brico: 10 por 20 Hex Coin · exige Construction Nv 20 e missão → 40 Hex Coin',
     ])
+    expect(panel.otherSources!.hexCoinLabel).toBe('40 Hex Coin para comprar')
+
+    // The plan asks for Hex Coin itself: the total adds it
+    const withCoins = await calculate(
+      { ...state, targets: [...state.targets, { itemId: hexCoin, quantity: 500 }] },
+      charactersOnly([])
+    )
+    const coins = withCoins.otherSources!.entries.find((m) => m.itemId === hexCoin)!
+    expect(coins.purchaseLabel).toBeNull()
+    expect(withCoins.otherSources!.hexCoinLabel).toBe(
+      'Total: 540 Hex Coin (40 para comprar + 500 do plano)'
+    )
   })
 
   /*
@@ -174,6 +211,7 @@ describe('calculation as the page shows it', () => {
     ])
     expect(panel.buildRound?.round).toBe(panel.rounds.at(-1)!.round + 1)
     expect(panel.buildRound?.entries[0].waitingLabel).toContain('Rough Plank')
+    expect(panel.buildRound?.entries[0].inputs.map((i) => i.item.name)).toContain('Rough Plank')
   })
   test('"Esconder concluídos" counts the lines they have all of', async () => {
     const plank = await itemId('item', 1030)

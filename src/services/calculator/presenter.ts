@@ -1,5 +1,5 @@
 import type { RecipeGraph } from '@/services/calculator/recipe_graph'
-import type { GraphItem, GraphRecipe } from '@/services/calculator/recipe_graph'
+import type { GraphItem, GraphRecipe, Purchase } from '@/services/calculator/recipe_graph'
 import type { InventoryOption, OwnedSource } from '@/services/calculator/inventory_owned'
 import {
   defaultProducer,
@@ -111,6 +111,19 @@ const unknownItem = (id: number): GraphItem => ({
   removed: true,
 })
 
+/** "Brico: 10 por 20 Hex Coin · exige Construction Nv 20 e missão" */
+function offerLabel(offer: Purchase) {
+  const price =
+    offer.quantity === 1
+      ? `${numberFormat.format(offer.price)} Hex Coin cada`
+      : `${numberFormat.format(offer.quantity)} por ${numberFormat.format(offer.price)} Hex Coin`
+  const asks = [
+    offer.skillName && offer.minLevel ? `${offer.skillName} Nv ${offer.minLevel}` : null,
+    offer.needsQuest ? 'missão' : null,
+  ].filter(Boolean)
+  return `${offer.traveler}: ${price}${asks.length ? ` · exige ${asks.join(' e ')}` : ''}`
+}
+
 function recipeLabel(recipe: GraphRecipe) {
   const station = recipe.stationName ? ` · ${recipe.stationName} T${recipe.stationTier}` : ''
   return `${recipe.name}${station}`
@@ -148,6 +161,12 @@ export function present(
         ? `${products.slice(0, 2).join(', ')} e mais ${products.length - 2}`
         : products.join(' e ')
     const onlyCovered = material.needed <= EPSILON
+    const offer = graph.purchases.get(material.itemId)
+    // Bought whole: 15 Aidunno take 2 purchases of 10
+    const purchases =
+      offer && material.missing > EPSILON ? Math.ceil(material.missing / offer.quantity - EPSILON) : 0
+    const cost = offer ? purchases * offer.price : 0
+    const otherSource = !graph.gatherers.has(material.itemId)
     return {
       ...material,
       item: item(material.itemId),
@@ -165,28 +184,25 @@ export function present(
         : onlyCovered
           ? `vocês já têm em ${productsLabel}`
           : `${approx}${numberFormat.format(material.covered)} já em ${productsLabel}`,
+      /** No gathering gives it: bought, dropped, a quest... ("Outras fontes") */
+      otherSource,
+      /** Hex Coin to buy what is missing, at the cheapest traveler; 0 when it isn't sold */
+      cost,
+      /** "Rumbagh: 10 Hex Coin cada → 150 Hex Coin"; null when there is nothing to say */
+      purchaseLabel: offer
+        ? `${offerLabel(offer)}${cost ? ` → ${approx}${numberFormat.format(cost)} Hex Coin` : ''}`
+        : otherSource && material.itemId !== graph.hexCoinId
+          ? 'não se compra com Hex Coin'
+          : null,
     }
   })
+  /** Gathered in the world, round 1; the rest goes in "Outras fontes", at the top */
+  const gathered = materials.filter((m) => !m.otherSource)
+  const otherRows = materials.filter((m) => m.otherSource)
 
-  /**
-   * "← 45 Rough Plank + 9 Basic Wood Polish": what all the crafts of a step
-   * take, pointing at the card of what they make (expected values, "≈", when
-   * the output is random). `yields`: how many come out, when it is not the
-   * crafts count shown beside it (a split giving 2 logs a craft).
-   */
-  const flowOf = (
-    recipe: GraphRecipe | undefined,
-    times: number,
-    approximate: boolean,
-    yields: string | null
-  ) => {
-    if (!recipe) return null
-    const approx = approximate ? '≈ ' : ''
-    const inputs = recipe.inputs
-      .map((i) => `${approx}${numberFormat.format(i.quantity * times)} ${item(i.itemId).name}`)
-      .join(' + ')
-    return `← ${inputs}${yields ? ` · rende ${yields}` : ''}`
-  }
+  /** What all the crafts of a step (or a building) take: "45 Rough Plank", "9 Basic Wood Polish" */
+  const inputsOf = (recipe: GraphRecipe | undefined, times: number) =>
+    (recipe?.inputs ?? []).map((i) => ({ item: item(i.itemId), quantity: i.quantity * times }))
 
   /**
    * "Trocar receita": every recipe that makes the item, the default one first,
@@ -238,8 +254,6 @@ export function present(
     const waitingOn = s.waitingOn.map((w) => ({ ...w, item: item(w.itemId) }))
     const recipe = graph.recipes.get(s.recipeId)
     const producer = graph.producers.get(s.itemId)?.find((p) => p.recipeId === s.recipeId)
-    const made = s.crafts * (producer?.yield ?? 1)
-    const approx = s.approximate ? '≈ ' : ''
     return {
       ...s,
       item: item(s.itemId),
@@ -258,17 +272,10 @@ export function present(
             : `${s.approximate ? '≈ ' : ''}${numberFormat.format(w.missing)} ${w.item.name}`
         )
         .join(', '),
-      /** What the crafts take and give; nothing for a done step */
-      flowLabel: s.done
-        ? null
-        : flowOf(
-            recipe,
-            s.crafts,
-            s.approximate,
-            Math.abs(made - wholeCrafts(s.crafts)) > EPSILON
-              ? `${approx}${numberFormat.format(made)}`
-              : null
-          ),
+      /** What the crafts take ("≈" when the output is random) */
+      inputs: inputsOf(recipe, s.crafts),
+      /** How many the crafts give: a split gives 2 logs a craft */
+      made: s.crafts * (producer?.yield ?? 1),
       /**
        * Done: why nothing goes into it, "vocês já têm 614 · Nimbus 600 · Quartz 14"
        * (the plan takes only part of it)
@@ -334,13 +341,27 @@ export function present(
   }
 
   const materialGroupsOf = () =>
-    byProfession(materials, (m) => professionName(graph.gatherers.get(m.itemId), OTHER_SOURCES))
+    byProfession(gathered, (m) => professionName(graph.gatherers.get(m.itemId), OTHER_SOURCES))
   const materialGroups = materialGroupsOf().map((profession) => ({
     ...profession,
     doneCount: profession.entries.filter((m) => m.complete).length,
     complete: profession.entries.every((m) => m.complete),
   }))
-  const gatherComplete = materials.every((m) => m.complete)
+  const gatherComplete = gathered.every((m) => m.complete)
+
+  /**
+   * The Hex Coin the plan takes (decided 2026-11-29): buying what is missing
+   * of "Outras fontes" plus what its recipes and buildings ask for themselves.
+   */
+  const buy = otherRows.reduce((sum, m) => sum + m.cost, 0)
+  const fromPlan = materials.find((m) => m.itemId === graph.hexCoinId)?.needed ?? 0
+  const buyApprox = otherRows.some((m) => m.cost && m.approximate) ? '≈ ' : ''
+  const hexCoinLabel = !buy
+    ? null
+    : fromPlan
+      ? `Total: ${buyApprox}${numberFormat.format(buy + fromPlan)} Hex Coin (${numberFormat.format(buy)} para comprar + ${numberFormat.format(fromPlan)} do plano)`
+      : `${buyApprox}${numberFormat.format(buy)} Hex Coin para comprar`
+  const otherDone = otherRows.filter((m) => m.complete).length
 
   type PresentedMaterial = (typeof materials)[number]
   /**
@@ -460,7 +481,7 @@ export function present(
       return {
         ...b,
         recipe,
-        flowLabel: flowOf(recipe, b.quantity, false, null),
+        inputs: inputsOf(recipe, b.quantity),
         waitingLabel: waitingOn
           .map((w) =>
             w.crafted ? w.item.name : `${numberFormat.format(w.missing)} ${w.item.name}`
@@ -503,13 +524,25 @@ export function present(
     /** "Construir": the last round, when there are buildings */
     buildRound: result.builds.length ? buildRound : null,
     rawMaterials: result.rawMaterials.map((r) => ({ ...r, item: item(r.itemId) })),
-    /** "Coletar": every raw material, with what they have of it */
+    /** Every raw material, with what they have of it */
     materials,
-    /** The same, by the profession that gathers each one in the world */
+    /** "Coletar" (round 1): what a profession gathers in the world */
+    gathered,
+    /** The same, by the profession that gathers each one */
     materialGroups,
-    materialsDone: materials.filter((m) => m.complete).length,
+    materialsDone: gathered.filter((m) => m.complete).length,
     /** Round 1 has nothing left to gather */
     gatherComplete,
+    /** "Outras fontes", above the Steps in both views: what no gathering gives */
+    otherSources: otherRows.length
+      ? {
+          name: OTHER_SOURCES,
+          entries: otherRows,
+          doneCount: otherDone,
+          complete: otherDone === otherRows.length,
+          hexCoinLabel,
+        }
+      : null,
     doneCount,
     /** "Etapas": the crafts by round, from round 2 (round 1 is `materials`) */
     rounds,

@@ -1,5 +1,15 @@
 [
   {
+    "id": 1,
+    "name": "Hex Coin",
+    "description": "The currency of the realm.",
+    "tier": -1,
+    "tag": "Coins",
+    "rarity": "Common",
+    "icon_asset_name": "Items/HexCoin[,3,10,500]",
+    "item_list_id": 0
+  },
+  {
     "id": 1010,
     "name": "Rough Wood Log",
     "description": "A log of rough wood.",

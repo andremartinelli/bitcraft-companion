@@ -12,7 +12,7 @@ import {
   Stack,
   Text,
 } from '@chakra-ui/react'
-import { createContext, use, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, Fragment, use, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { LuCircleCheck } from 'react-icons/lu'
 import { RecipePicker } from '@/components/calculator/recipe_picker'
 import { ItemChip, StaticChip } from '@/components/items/item_chip'
@@ -33,6 +33,7 @@ type Round = CalculatorPanel['rounds'][number]
 type Step = Round['steps'][number]
 type Material = CalculatorPanel['materials'][number]
 type Build = NonNullable<CalculatorPanel['buildRound']>['entries'][number]
+type Input = Step['inputs'][number]
 type ProfessionSteps = CalculatorPanel['professions'][number]
 
 /** "Concluídos: Colapsar": finished boxes start closed (remembered apart) */
@@ -115,14 +116,41 @@ const Muted = ({ children, title }: { children: ReactNode; title?: string }) => 
   </Text>
 )
 
+/**
+ * "[160× Unfired Brick] + [32× Water Bucket] → [160× Sturdy Brick]": what
+ * the crafts take, then what they make (the output, passed as children)
+ */
+function Flow({
+  inputs,
+  approximate,
+  children,
+}: {
+  inputs: Input[]
+  approximate?: boolean
+  children: ReactNode
+}) {
+  return (
+    <>
+      {inputs.map((input, index) => (
+        <Fragment key={`${input.item.id}:${index}`}>
+          {index > 0 && <Muted>+</Muted>}
+          <ItemChip item={input.item} quantity={input.quantity} approximate={approximate} />
+        </Fragment>
+      ))}
+      {inputs.length > 0 && <Muted>→</Muted>}
+      {children}
+    </>
+  )
+}
+
 /** Where a step is done: station (or tool) and level; the recipe's name in the tooltip */
 function StepWhere({ step }: { step: Step }) {
   const recipe = step.recipe
   return (
     <>
-      {step.flowLabel && <Muted>{step.flowLabel}</Muted>}
       {recipe && (
         <Muted title={recipe.name}>
+          {'· '}
           {recipe.stationName
             ? `${recipe.stationName} T${recipe.stationTier}`
             : recipe.toolName
@@ -158,6 +186,7 @@ function MaterialRow({ row, round }: { row: Material; round?: number }) {
       ) : (
         row.coveredLabel && <Muted>{row.coveredLabel}</Muted>
       )}
+      {!row.complete && row.purchaseLabel && <Muted>{row.purchaseLabel}</Muted>}
     </Row>
   )
 }
@@ -183,7 +212,13 @@ function StepRow({
       ready={step.ready}
     >
       <RoundBadge round={round} />
-      <ItemChip item={step.item} />
+      {step.done ? (
+        <ItemChip item={step.item} />
+      ) : (
+        <Flow inputs={step.inputs} approximate={step.approximate}>
+          <ItemChip item={step.item} quantity={step.made} approximate={step.approximate} output />
+        </Flow>
+      )}
       {step.recipes.length > 0 && <RecipePicker step={step} onChoice={onChoice} />}
       <StepWhere step={step} />
       {step.done ? (
@@ -206,9 +241,11 @@ function BuildRow({ build }: { build: Build }) {
   const recipe = build.recipe
   return (
     <Row qty={`${formatNumber(build.quantity)}×`} ready={build.ready}>
-      <StaticChip>{recipe.name}</StaticChip>
-      {build.flowLabel && <Muted>{build.flowLabel}</Muted>}
+      <Flow inputs={build.inputs}>
+        <StaticChip output>{recipe.name}</StaticChip>
+      </Flow>
       <Muted>
+        {'· '}
         {recipe.skillName ?? 'Construção'}
         {recipe.skillLevel ? ` Nv ${recipe.skillLevel}` : ''}
         {recipe.toolName ? ` · ${recipe.toolName} T${recipe.toolTier}` : ''}
@@ -490,8 +527,8 @@ export function CalculatorResult({
       <RoundBox
         title="Rodada 1 · Coletar"
         count={
-          panel.materials.length
-            ? `${panel.materialsDone} de ${panel.materials.length} completas`
+          panel.gathered.length
+            ? `${panel.materialsDone} de ${panel.gathered.length} completas`
             : 'nada a coletar'
         }
         rememberKey={`${storageKey}:round:1`}
@@ -516,9 +553,11 @@ export function CalculatorResult({
           </ProfessionBox>
         ))}
         <Hint>
-          {panel.materials.length
+          {panel.gathered.length
             ? 'À esquerda, o que vocês têm / o que o plano precisa; ao lado do item, com quem está. Riscado com "já têm em": já foi usado em algo pronto que vocês têm.'
-            : 'Nada para coletar: vocês já têm tudo.'}
+            : panel.otherSources
+              ? 'Nada para coletar no mundo.'
+              : 'Nada para coletar: vocês já têm tudo.'}
         </Hint>
       </RoundBox>
 
@@ -632,6 +671,26 @@ export function CalculatorResult({
               {hiddenCount} {hiddenCount === 1 ? 'etapa' : 'etapas'} de outras profissões{' '}
               {hiddenCount === 1 ? 'escondida' : 'escondidas'}: o plano ainda não está completo.
             </Box>
+          )}
+
+          {panel.otherSources && (
+            <RoundBox
+              title={panel.otherSources.name}
+              count={[
+                countOf(panel.otherSources.entries.length, panel.otherSources.doneCount),
+                panel.otherSources.hexCoinLabel,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              rememberKey={`${storageKey}:other-sources`}
+              complete={panel.otherSources.complete}
+            >
+              <Box as="ul" listStyleType="none">
+                {panel.otherSources.entries.map((row) => (
+                  <MaterialRow key={row.itemId} row={row} />
+                ))}
+              </Box>
+            </RoundBox>
           )}
 
           {view === 'profession'

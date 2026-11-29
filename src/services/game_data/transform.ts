@@ -192,6 +192,54 @@ export function toTravelerTaskRows(tasks: RawRow[], npcs: RawRow[]): TravelerTas
   })
 }
 
+export interface TravelerTradeRow {
+  gameId: number
+  traveler: string
+  /** What the offer gives: always one item or cargo in the game data */
+  item: StackRow
+  skillId: number | null
+  minLevel: number | null
+  needsQuest: boolean
+  costs: StackRow[]
+}
+
+/**
+ * The travelers' shops (traveler_trade_order_desc): each offer gives one item
+ * for a price in items, usually Hex Coin. Offers the game hides until a quest
+ * (required_knowledges) still come, marked: the app can't tell who did it.
+ */
+export function toTravelerTradeRows(orders: RawRow[]): TravelerTradeRow[] {
+  return orders.flatMap((raw) => {
+    if (
+      typeof raw.id !== 'number' ||
+      !Array.isArray(raw.offer_items) ||
+      !Array.isArray(raw.required_items)
+    ) {
+      throw new GameDataFormatError(
+        `traveler_trade_order_desc: linha sem id, offer_items ou required_items (${raw.id})`
+      )
+    }
+    const offered = raw.offer_items as RawStack[]
+    // One item per offer in the game data; an offer of several would need its own price split
+    if (offered.length !== 1) return []
+    const level = raw.level_requirements?.[0]
+    return [
+      {
+        gameId: raw.id,
+        traveler: raw.traveler ?? '',
+        item: { key: stackKey(offered[0]), quantity: offered[0].quantity },
+        skillId: level?.skill_id ?? null,
+        minLevel: level?.level ?? null,
+        needsQuest: (raw.required_knowledges ?? []).length > 0,
+        costs: (raw.required_items as RawStack[]).map((s) => ({
+          key: stackKey(s),
+          quantity: s.quantity,
+        })),
+      },
+    ]
+  })
+}
+
 export interface TaskTierUnlockRow {
   /** quest_chain_desc id */
   questChainGameId: number
