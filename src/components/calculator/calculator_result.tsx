@@ -2,7 +2,6 @@
 
 import {
   Alert,
-  Badge,
   Box,
   Button,
   Flex,
@@ -23,6 +22,7 @@ import { DetailsSummary as Summary, RememberedDetails } from '@/components/ui/re
 import { formatNumber } from '@/lib/format'
 import type { CalculatorPanel, PresentedNode } from '@/services/calculator/presenter'
 import {
+  haveTone,
   isOtherProfession,
   mineFirst,
   type OtherStepsMode,
@@ -59,14 +59,12 @@ function Hint({ children }: { children: ReactNode }) {
   )
 }
 
-/** One line of a round: the quantity on the left, then the item and what to know about it */
+/** One line of a round: the cards, then what to know about them */
 function Row({
-  qty,
   done,
   ready,
   children,
 }: {
-  qty: string
   done?: boolean
   ready?: boolean
   children: ReactNode
@@ -75,28 +73,21 @@ function Row({
     <Flex
       as="li"
       data-done={done ? '' : undefined}
-      gap="3"
+      gap="2"
+      wrap="wrap"
+      align="center"
+      textStyle="sm"
       py="1.5"
       borderTopWidth="1px"
-      align="baseline"
       color={done ? 'fg.muted' : undefined}
       textDecoration={done ? 'line-through' : undefined}
       bg={ready ? 'green.subtle' : undefined}
       px="2"
       rounded={ready ? 'sm' : undefined}
+      // A card is its own box: the line's strike would stop at its edge
+      css={{ '&[data-done] .item-chip > span': { textDecoration: 'line-through' } }}
     >
-      <Text
-        flexShrink="0"
-        width="24"
-        textAlign="end"
-        fontWeight="semibold"
-        fontVariantNumeric="tabular-nums"
-      >
-        {qty}
-      </Text>
-      <Flex gap="2" wrap="wrap" align="center" textStyle="sm">
-        {children}
-      </Flex>
+      {children}
     </Flex>
   )
 }
@@ -116,9 +107,32 @@ const Muted = ({ children, title }: { children: ReactNode; title?: string }) => 
   </Text>
 )
 
+const TONE_COLORS = { red: 'red.fg', yellow: 'yellow.fg', green: 'green.fg' } as const
+
+/** "300/456" inside a card: what they have, colored by how much of it, over what it takes */
+function HaveNeed({
+  have,
+  need,
+  approximate,
+}: {
+  have: number
+  need: number
+  approximate?: boolean
+}) {
+  return (
+    <Text as="span" fontWeight="semibold" fontVariantNumeric="tabular-nums">
+      {approximate ? '≈ ' : ''}
+      <Text as="span" color={TONE_COLORS[haveTone(have, need)]}>
+        {formatNumber(have)}
+      </Text>
+      /{formatNumber(need)}
+    </Text>
+  )
+}
+
 /**
- * "[160× Unfired Brick] + [32× Water Bucket] → [160× Sturdy Brick]": what
- * the crafts take, then what they make (the output, passed as children)
+ * "[300/456 Unfired Brick] + [32/32 Water Bucket] → [0/160 Sturdy Brick]":
+ * what the crafts take, then what they make (the output, passed as children)
  */
 function Flow({
   inputs,
@@ -134,7 +148,10 @@ function Flow({
       {inputs.map((input, index) => (
         <Fragment key={`${input.item.id}:${index}`}>
           {index > 0 && <Muted>+</Muted>}
-          <ItemChip item={input.item} quantity={input.quantity} approximate={approximate} />
+          <ItemChip
+            item={input.item}
+            amount={<HaveNeed have={input.have} need={input.need} approximate={approximate} />}
+          />
         </Fragment>
       ))}
       {inputs.length > 0 && <Muted>→</Muted>}
@@ -163,19 +180,16 @@ function StepWhere({ step }: { step: Step }) {
   )
 }
 
-/** "R2": the round of a step, in the view by profession */
-const RoundBadge = ({ round }: { round?: number }) =>
-  round ? (
-    <Badge size="sm" variant="outline" title={`Rodada ${round}`}>
-      R{round}
-    </Badge>
-  ) : null
-
-function MaterialRow({ row, round }: { row: Material; round?: number }) {
+function MaterialRow({ row }: { row: Material }) {
+  // Only covered: all of it already went into what they have
+  const have = row.onlyCovered ? row.covered : row.owned
+  const need = row.onlyCovered ? row.covered : row.needed
   return (
-    <Row qty={row.qtyLabel} done={row.complete}>
-      <RoundBadge round={round} />
-      <ItemChip item={row.item} />
+    <Row done={row.complete}>
+      <ItemChip
+        item={row.item}
+        amount={<HaveNeed have={have} need={need} approximate={row.approximate} />}
+      />
       {row.holdersLabel && <Muted>{row.holdersLabel}</Muted>}
       {!row.complete ? (
         <Text as="span" color="orange.fg">
@@ -191,32 +205,20 @@ function MaterialRow({ row, round }: { row: Material; round?: number }) {
   )
 }
 
-function StepRow({
-  step,
-  round,
-  onChoice,
-}: {
-  step: Step
-  round?: number
-  onChoice: ResultProps['onChoice']
-}) {
-  const approx = step.approximate ? '≈ ' : ''
+function StepRow({ step, onChoice }: { step: Step; onChoice: ResultProps['onChoice'] }) {
+  const output = (
+    <ItemChip
+      item={step.item}
+      amount={<HaveNeed have={step.owned} need={step.needed} approximate={step.approximate} />}
+    />
+  )
   return (
-    <Row
-      qty={
-        step.done
-          ? `${approx}${formatNumber(step.quantity)} / ${formatNumber(step.quantity)}`
-          : `${approx}${formatNumber(step.wholeCrafts)}×`
-      }
-      done={step.done}
-      ready={step.ready}
-    >
-      <RoundBadge round={round} />
+    <Row done={step.done} ready={step.ready}>
       {step.done ? (
-        <ItemChip item={step.item} />
+        output
       ) : (
         <Flow inputs={step.inputs} approximate={step.approximate}>
-          <ItemChip item={step.item} quantity={step.made} approximate={step.approximate} output />
+          {output}
         </Flow>
       )}
       {step.recipes.length > 0 && <RecipePicker step={step} onChoice={onChoice} />}
@@ -225,13 +227,13 @@ function StepRow({
         <Muted>{step.haveLabel}</Muted>
       ) : step.ready ? (
         <Ready>pronto para fazer</Ready>
-      ) : step.wholeReadyCrafts > 0 ? (
-        <Muted>
-          {formatNumber(step.wholeReadyCrafts)} de {formatNumber(step.wholeCrafts)} já dá para fazer
-          · espera {step.waitingLabel}
-        </Muted>
       ) : (
-        <Muted>espera {step.waitingLabel}</Muted>
+        step.wholeReadyCrafts > 0 && (
+          <Muted>
+            {formatNumber(step.wholeReadyCrafts)} de {formatNumber(step.wholeCrafts)} já dá para
+            fazer
+          </Muted>
+        )
       )}
     </Row>
   )
@@ -240,9 +242,14 @@ function StepRow({
 function BuildRow({ build }: { build: Build }) {
   const recipe = build.recipe
   return (
-    <Row qty={`${formatNumber(build.quantity)}×`} ready={build.ready}>
+    <Row ready={build.ready}>
       <Flow inputs={build.inputs}>
-        <StaticChip output>{recipe.name}</StaticChip>
+        <StaticChip>
+          <Text as="span" fontWeight="semibold" fontVariantNumeric="tabular-nums">
+            {formatNumber(build.quantity)}×
+          </Text>
+          {recipe.name}
+        </StaticChip>
       </Flow>
       <Muted>
         {'· '}
@@ -250,11 +257,7 @@ function BuildRow({ build }: { build: Build }) {
         {recipe.skillLevel ? ` Nv ${recipe.skillLevel}` : ''}
         {recipe.toolName ? ` · ${recipe.toolName} T${recipe.toolTier}` : ''}
       </Muted>
-      {build.ready ? (
-        <Ready>pronto para construir</Ready>
-      ) : (
-        <Muted>espera {build.waitingLabel}</Muted>
-      )}
+      {build.ready && <Ready>pronto para construir</Ready>}
     </Row>
   )
 }
@@ -554,7 +557,7 @@ export function CalculatorResult({
         ))}
         <Hint>
           {panel.gathered.length
-            ? 'À esquerda, o que vocês têm / o que o plano precisa; ao lado do item, com quem está. Riscado com "já têm em": já foi usado em algo pronto que vocês têm.'
+            ? 'Ao lado do item, com quem está. Riscado com "já têm em": já foi usado em algo pronto que vocês têm.'
             : panel.otherSources
               ? 'Nada para coletar no mundo.'
               : 'Nada para coletar: vocês já têm tudo.'}
@@ -658,7 +661,9 @@ export function CalculatorResult({
             <Hint>
               {view === 'round'
                 ? 'Primeiro, coletar a matéria-prima. Depois, cada item uma vez, somando a árvore inteira: uma rodada só depende das anteriores e, dentro dela, vai por estação. '
-                : 'Cada profissão com a coleta e a fabricação dela, na ordem das rodadas (R1 é a coleta). '}
+                : 'Cada profissão com a coleta e a fabricação dela, na ordem das rodadas. '}
+              No card, o que vocês têm / o que precisa: vermelho abaixo de 60%, amarelo até 99%,
+              verde completo.{' '}
               <strong>Riscado é o que vocês já têm:</strong> não precisa fazer nem coletar o que vai
               nele.
             </Hint>
@@ -721,7 +726,7 @@ export function CalculatorResult({
                         complete={gatherDone === gather.length}
                       >
                         {gather.map((entry) => (
-                          <MaterialRow key={entry.row.itemId} row={entry.row} round={1} />
+                          <MaterialRow key={entry.row.itemId} row={entry.row} />
                         ))}
                       </ProfessionBox>
                     )}
@@ -737,12 +742,7 @@ export function CalculatorResult({
                           complete={done === box.entries.length}
                         >
                           {box.entries.map((entry) => (
-                            <StepRow
-                              key={entry.step.itemId}
-                              step={entry.step}
-                              round={entry.round}
-                              onChoice={onChoice}
-                            />
+                            <StepRow key={entry.step.itemId} step={entry.step} onChoice={onChoice} />
                           ))}
                         </ProfessionBox>
                       )

@@ -27,8 +27,8 @@ interface ItemChipProps {
   item: ChipItem
   /** "2×" before the name */
   quantity?: number | null
-  /** "≈ 2×": an expected value (random outputs) */
-  approximate?: boolean
+  /** In place of the quantity: "300/456" in the Steps */
+  amount?: ReactNode
   /** Something the recipe produces: tinted with the accent color */
   output?: boolean
 }
@@ -55,17 +55,17 @@ function Chip({ output, children }: { output?: boolean; children: ReactNode }) {
 }
 
 /** Link to an item page: "2× [icon] Rough Plank T1 Raro" */
-export function ItemChip({ item, quantity, approximate, output }: ItemChipProps) {
+export function ItemChip({ item, quantity, amount, output }: ItemChipProps) {
   const rarity = rarityLabel(item.rarity)
   return (
     <NextLink href={`/items/${item.id}`} className="item-chip">
       <Chip output={output}>
         {quantity !== undefined && quantity !== null && (
           <Text as="span" fontWeight="semibold" fontVariantNumeric="tabular-nums">
-            {approximate ? '≈ ' : ''}
             {formatNumber(quantity)}×
           </Text>
         )}
+        {amount}
         <ItemIcon assetName={item.iconAssetName} />
         <Text as="span" _hover={{ textDecoration: 'underline' }}>
           {item.name}

@@ -64,6 +64,9 @@ export interface PlanStep {
   recipeId: number
   /** How many to make (done: how many the plan takes from what they have) */
   quantity: number
+  /** How many the plan takes of it, and how many of those they have (done: all) */
+  needed: number
+  owned: number
   crafts: number
   /** Crafts whose inputs they already have */
   readyCrafts: number
@@ -247,6 +250,8 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     itemId,
     recipeId,
     quantity: 0,
+    needed: 0,
+    owned: 0,
     crafts: 0,
     readyCrafts: 0,
     approximate: false,
@@ -264,6 +269,8 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     if (!producer) return
     const step = current ?? newStep(node.itemId, producer.recipeId, true)
     step.quantity += node.needed
+    step.needed += node.needed
+    step.owned += node.fromOwned
     step.approximate ||= node.approximate
     if (parentId !== null) step.usedBy.add(parentId)
     steps.set(node.itemId, step)
@@ -274,6 +281,8 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     const current = steps.get(node.itemId)
     const step = current && !current.done ? current : newStep(node.itemId, node.recipeId!, false)
     step.quantity += node.missing
+    step.needed += node.needed
+    step.owned += node.fromOwned
     step.crafts += node.crafts
     step.approximate ||= node.approximate
     // The share of the inputs they have limits the crafts: 4 of 10 trunks, 4 of 10 splits
@@ -544,6 +553,8 @@ function orderSteps(
       itemId: step.itemId,
       recipeId: step.recipeId,
       quantity: step.quantity,
+      needed: step.needed,
+      owned: step.owned,
       crafts: step.crafts,
       readyCrafts: step.readyCrafts,
       approximate: step.approximate,

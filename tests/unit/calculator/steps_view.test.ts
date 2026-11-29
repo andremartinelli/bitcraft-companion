@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { isOtherProfession, mineFirst } from '@/services/calculator/steps_view'
+import { haveTone, isOtherProfession, mineFirst } from '@/services/calculator/steps_view'
 
 const ALL = ['Fishing', 'Mining']
 
@@ -40,5 +40,22 @@ describe('the steps of other professions', () => {
       'Carpentry',
       null,
     ])
+  })
+})
+
+describe('the color of what they have', () => {
+  test('under 60% red, up to 99% yellow, all of it green', () => {
+    expect([0, 59, 60, 99, 100, 120].map((have) => haveTone(have, 100))).toEqual([
+      'red',
+      'red',
+      'yellow',
+      'yellow',
+      'green',
+      'green',
+    ])
+  })
+
+  test('nothing to take is complete', () => {
+    expect(haveTone(0, 0)).toBe('green')
   })
 })

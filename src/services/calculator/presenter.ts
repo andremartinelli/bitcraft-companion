@@ -171,10 +171,8 @@ export function present(
       ...material,
       item: item(material.itemId),
       complete: material.missing <= EPSILON,
-      /** "51 / 695"; only covered: how much went into what they have */
-      qtyLabel: onlyCovered
-        ? `${approx}${numberFormat.format(material.covered)}`
-        : `${approx}${numberFormat.format(material.owned)} / ${numberFormat.format(material.needed)}`,
+      /** Only covered: nothing to gather, it all went into what they have */
+      onlyCovered,
       // Where some of it is matters only when some has to be gathered
       holders: onlyCovered ? [] : whoHas(material.itemId),
       holdersLabel: onlyCovered ? '' : holdersLabelOf(material.itemId),
@@ -200,9 +198,20 @@ export function present(
   const gathered = materials.filter((m) => !m.otherSource)
   const otherRows = materials.filter((m) => m.otherSource)
 
-  /** What all the crafts of a step (or a building) take: "45 Rough Plank", "9 Basic Wood Polish" */
-  const inputsOf = (recipe: GraphRecipe | undefined, times: number) =>
-    (recipe?.inputs ?? []).map((i) => ({ item: item(i.itemId), quantity: i.quantity * times }))
+  /**
+   * What all the crafts of a step (or a building) take, and how much of it
+   * they have: what is not missing ("300/456 Rough Plank")
+   */
+  const inputsOf = (
+    recipe: GraphRecipe | undefined,
+    times: number,
+    waitingOn: { itemId: number; missing: number }[]
+  ) =>
+    (recipe?.inputs ?? []).map((i) => {
+      const need = i.quantity * times
+      const missing = waitingOn.find((w) => w.itemId === i.itemId)?.missing ?? 0
+      return { item: item(i.itemId), need, have: Math.max(0, need - missing) }
+    })
 
   /**
    * "Trocar receita": every recipe that makes the item, the default one first,
@@ -251,9 +260,7 @@ export function present(
   }
 
   const step = (s: PlanStep) => {
-    const waitingOn = s.waitingOn.map((w) => ({ ...w, item: item(w.itemId) }))
     const recipe = graph.recipes.get(s.recipeId)
-    const producer = graph.producers.get(s.itemId)?.find((p) => p.recipeId === s.recipeId)
     return {
       ...s,
       item: item(s.itemId),
@@ -263,19 +270,8 @@ export function present(
       wholeReadyCrafts: wholeCrafts(s.readyCrafts),
       // A done step has nothing left to make: not "ready", complete
       ready: !s.done && s.readyCrafts >= s.crafts - EPSILON,
-      waitingOn,
-      /** "Sturdy Leather, 18 Hideworking Salt": a step's name, a material's quantity too */
-      waitingLabel: waitingOn
-        .map((w) =>
-          w.crafted
-            ? w.item.name
-            : `${s.approximate ? '≈ ' : ''}${numberFormat.format(w.missing)} ${w.item.name}`
-        )
-        .join(', '),
       /** What the crafts take ("≈" when the output is random) */
-      inputs: inputsOf(recipe, s.crafts),
-      /** How many the crafts give: a split gives 2 logs a craft */
-      made: s.crafts * (producer?.yield ?? 1),
+      inputs: inputsOf(recipe, s.crafts, s.waitingOn),
       /**
        * Done: why nothing goes into it, "vocês já têm 614 · Nimbus 600 · Quartz 14"
        * (the plan takes only part of it)
@@ -476,18 +472,8 @@ export function present(
   const buildRound = {
     round: (rounds.at(-1)?.round ?? 1) + 1,
     entries: result.builds.map((b) => {
-      const waitingOn = b.waitingOn.map((w) => ({ ...w, item: item(w.itemId) }))
       const recipe = construction(b.recipeId)
-      return {
-        ...b,
-        recipe,
-        inputs: inputsOf(recipe, b.quantity),
-        waitingLabel: waitingOn
-          .map((w) =>
-            w.crafted ? w.item.name : `${numberFormat.format(w.missing)} ${w.item.name}`
-          )
-          .join(', '),
-      }
+      return { ...b, recipe, inputs: inputsOf(recipe, b.quantity, b.waitingOn) }
     }),
   }
 
