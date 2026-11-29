@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { db } from '@/lib/db'
 import { deserializeGraph } from '@/services/calculator/recipe_graph'
+import GameDataImporter from '@/services/game_data/importer'
+import { MemorySource } from '@/services/game_data/source'
 import { GameDataFormatError } from '@/services/game_data/transform'
 import { fixtureTables, importTables, withHunting } from '../../helpers/game_data'
 
@@ -285,6 +287,20 @@ describe('game data importer', () => {
 
     await importTables()
     expect((await db.extractionRecipe.findUniqueOrThrow({ where })).removedAt).toBeNull()
+  })
+
+  test('the daily check imports only a newer commit of the game data', async () => {
+    const importer = new GameDataImporter()
+    const tables = fixtureTables()
+
+    expect(await importer.runIfNew(new MemorySource(tables, 'aaa111'))).not.toBeNull()
+    // The same commit again: nothing written
+    expect(await importer.runIfNew(new MemorySource(tables, 'aaa111'))).toBeNull()
+    expect(await db.gameDataImport.count()).toBe(1)
+    expect(await importer.runIfNew(new MemorySource(tables, 'bbb222'))).not.toBeNull()
+    // No commit to compare (a folder): always
+    expect(await importer.runIfNew(new MemorySource(tables))).not.toBeNull()
+    expect(await db.gameDataImport.count()).toBe(3)
   })
 
   test('a format error writes nothing', async () => {
