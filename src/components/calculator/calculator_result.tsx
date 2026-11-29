@@ -16,7 +16,7 @@ import {
 import { createContext, Fragment, use, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { LuCircleCheck } from 'react-icons/lu'
 import { RecipePicker } from '@/components/calculator/recipe_picker'
-import { ItemChip, StaticChip } from '@/components/items/item_chip'
+import { ItemChip, StaticChip, type ChipItem } from '@/components/items/item_chip'
 import { EmptyNotice } from '@/components/layout/empty_notice'
 import { OtherStepsSelect } from '@/components/calculator/other_steps_select'
 import { CommitInput } from '@/components/ui/commit_input'
@@ -124,6 +124,27 @@ function HaveNeed({
   )
 }
 
+/** A card of the Steps: "300/456 [icon] Item", with a green border once they have all of it */
+function StepChip({
+  item,
+  have,
+  need,
+  approximate,
+}: {
+  item: ChipItem
+  have: number
+  need: number
+  approximate?: boolean
+}) {
+  return (
+    <ItemChip
+      item={item}
+      complete={haveTone(have, need) === 'green'}
+      amount={<HaveNeed have={have} need={need} approximate={approximate} />}
+    />
+  )
+}
+
 const TipTitle = ({ children }: { children: ReactNode }) => (
   <Text textStyle="xs" opacity="0.7" textTransform="uppercase" letterSpacing="wide">
     {children}
@@ -209,9 +230,11 @@ function Flow({
         <Fragment key={`${input.item.id}:${index}`}>
           {index > 0 && <Muted>+</Muted>}
           <CardTip holders={input.holders} uses={input.uses}>
-            <ItemChip
+            <StepChip
               item={input.item}
-              amount={<HaveNeed have={input.have} need={input.need} approximate={approximate} />}
+              have={input.have}
+              need={input.need}
+              approximate={approximate}
             />
           </CardTip>
         </Fragment>
@@ -257,10 +280,7 @@ function MaterialRow({ row }: { row: Material }) {
   return (
     <Row done={row.complete}>
       <CardTip holders={row.holders} uses={row.uses}>
-        <ItemChip
-          item={row.item}
-          amount={<HaveNeed have={row.have} need={row.needed} approximate={row.approximate} />}
-        />
+        <StepChip item={row.item} have={row.have} need={row.needed} approximate={row.approximate} />
       </CardTip>
       {!row.complete ? (
         <Text as="span" color="orange.fg">
@@ -276,9 +296,11 @@ function MaterialRow({ row }: { row: Material }) {
 function StepRow({ step, onChoice }: { step: Step; onChoice: ResultProps['onChoice'] }) {
   const output = (
     <CardTip holders={step.holders} uses={step.uses}>
-      <ItemChip
+      <StepChip
         item={step.item}
-        amount={<HaveNeed have={step.have} need={step.needed} approximate={step.approximate} />}
+        have={step.have}
+        need={step.needed}
+        approximate={step.approximate}
       />
     </CardTip>
   )
