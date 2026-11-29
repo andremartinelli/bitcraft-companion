@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { db } from '@/lib/db'
 import { calculate } from '@/services/calculator/calculate'
 import { emptyState } from '@/services/calculator/state_params'
-import { importTables, withSecondStrippedWoodRecipe } from '../../helpers/game_data'
+import { fixtureTables, importTables, withSecondStrippedWoodRecipe } from '../../helpers/game_data'
 import { addBothPlayers, charactersOnly, syncBothPlayers } from '../../helpers/inventory'
 
 const itemId = async (kind: 'item' | 'cargo', gameId: number) =>
@@ -110,13 +110,21 @@ describe('calculation as the page shows it', () => {
     ])
     expect(panel.otherSources!.hexCoinLabel).toBe('40 Hex Coin para comprar')
 
-    // The plan asks for Hex Coin itself: the total adds it
+    // The plan asks for Hex Coin itself: the total adds it, and its line goes with it,
+    // even when a gathering gives some
+    const tables = fixtureTables()
+    tables.extraction_recipe_desc[0].extracted_item_stacks.push({
+      item_stack: { item_id: 1, quantity: 1, item_type: 'Item', durability: 0 },
+      probability: 0.1,
+    })
+    await importTables(tables)
     const withCoins = await calculate(
       { ...state, targets: [...state.targets, { itemId: hexCoin, quantity: 500 }] },
       charactersOnly([])
     )
     const coins = withCoins.otherSources!.entries.find((m) => m.itemId === hexCoin)!
     expect(coins.purchaseLabel).toBeNull()
+    expect(withCoins.gathered.map((m) => m.itemId)).not.toContain(hexCoin)
     expect(withCoins.otherSources!.hexCoinLabel).toBe(
       'Total: 540 Hex Coin (40 para comprar + 500 do plano)'
     )

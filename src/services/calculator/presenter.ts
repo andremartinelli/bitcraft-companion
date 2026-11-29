@@ -160,7 +160,8 @@ export function present(
         ? Math.ceil(material.missing / offer.quantity - EPSILON)
         : 0
     const cost = offer ? purchases * offer.price : 0
-    const otherSource = !graph.gatherers.has(material.itemId)
+    // Hex Coin is money, next to its total, even though a gathering gives some
+    const otherSource = !graph.gatherers.has(material.itemId) || material.itemId === graph.hexCoinId
     return {
       ...material,
       item: item(material.itemId),
