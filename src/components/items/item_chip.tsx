@@ -27,11 +27,23 @@ interface ItemChipProps {
   item: ChipItem
   /** "2×" before the name */
   quantity?: number | null
+  /** In place of the quantity: "300/456" in the Steps */
+  amount?: ReactNode
   /** Something the recipe produces: tinted with the accent color */
   output?: boolean
+  /** They have all of it (the Steps): a green border */
+  complete?: boolean
 }
 
-function Chip({ output, children }: { output?: boolean; children: ReactNode }) {
+function Chip({
+  output,
+  complete,
+  children,
+}: {
+  output?: boolean
+  complete?: boolean
+  children: ReactNode
+}) {
   return (
     <Box
       as="span"
@@ -42,7 +54,7 @@ function Chip({ output, children }: { output?: boolean; children: ReactNode }) {
       py="0.5"
       rounded="md"
       borderWidth="1px"
-      borderColor={output ? 'colorPalette.muted' : 'border'}
+      borderColor={complete ? 'green.solid' : output ? 'colorPalette.muted' : 'border'}
       bg={output ? 'colorPalette.subtle' : 'bg'}
       textStyle="sm"
       lineHeight="short"
@@ -53,16 +65,17 @@ function Chip({ output, children }: { output?: boolean; children: ReactNode }) {
 }
 
 /** Link to an item page: "2× [icon] Rough Plank T1 Raro" */
-export function ItemChip({ item, quantity, output }: ItemChipProps) {
+export function ItemChip({ item, quantity, amount, output, complete }: ItemChipProps) {
   const rarity = rarityLabel(item.rarity)
   return (
     <NextLink href={`/items/${item.id}`} className="item-chip">
-      <Chip output={output}>
+      <Chip output={output} complete={complete}>
         {quantity !== undefined && quantity !== null && (
           <Text as="span" fontWeight="semibold" fontVariantNumeric="tabular-nums">
             {formatNumber(quantity)}×
           </Text>
         )}
+        {amount}
         <ItemIcon assetName={item.iconAssetName} />
         <Text as="span" _hover={{ textDecoration: 'underline' }}>
           {item.name}

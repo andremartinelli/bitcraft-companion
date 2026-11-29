@@ -43,3 +43,12 @@ export function mineFirst<T extends { skill: string | null }>(
     .sort((a, b) => rank(a.group) - rank(b.group) || a.index - b.index)
     .map(({ group }) => group)
 }
+
+/**
+ * The color of what they have in a card of the Steps (decided 2026-11-29):
+ * under 60% of what it takes, red; up to 99%, yellow; all of it, green.
+ */
+export function haveTone(have: number, need: number): 'red' | 'yellow' | 'green' {
+  if (have >= need - 1e-9) return 'green'
+  return have / need < 0.6 ? 'red' : 'yellow'
+}

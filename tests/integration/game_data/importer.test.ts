@@ -15,8 +15,8 @@ describe('game data importer', () => {
     const summary = await importTables()
 
     expect(summary.counts).toEqual({
-      // 3 of them are the knowledge items the task quests reward
-      items: 10,
+      // 3 of them are the knowledge items the task quests reward; 1 is the Hex Coin
+      items: 11,
       cargo: 1,
       itemLists: 1,
       craftingRecipes: 5,
@@ -26,6 +26,7 @@ describe('game data importer', () => {
       hunting: 0,
       travelerTasks: 4,
       taskTierUnlocks: 2,
+      travelerTrades: 3,
     })
     const same = await db.item.findMany({ where: { gameId: 1010 }, orderBy: { kind: 'desc' } })
     expect(same.map((i) => [i.kind, i.name, i.iconAssetName])).toEqual([
@@ -80,7 +81,7 @@ describe('game data importer', () => {
 
     expect(second.added).toEqual({ items: 0, itemLists: 0, recipes: 0 })
     expect(second.removed).toEqual({ items: 0, itemLists: 0, recipes: 0 })
-    expect(await db.item.count()).toBe(11)
+    expect(await db.item.count()).toBe(12)
     expect(await db.recipe.count()).toBe(6)
     expect(await db.itemListPossibility.count()).toBe(
       fixtureTables().item_list_desc.reduce((sum, list) => sum + list.possibilities.length, 0)
@@ -235,6 +236,42 @@ describe('game data importer', () => {
     await importTables(tables)
     const gone = await db.taskTierUnlock.findUniqueOrThrow({ where: { questChainGameId: 8003 } })
     expect(gone.removedAt).not.toBeNull()
+  })
+
+  test("travelers' shops: what each offer gives, for what and what it asks; an offer that left is marked", async () => {
+    await importTables()
+    const trades = await db.travelerTrade.findMany({
+      orderBy: { gameId: 'asc' },
+      include: {
+        item: true,
+        skill: true,
+        costs: { include: { item: true }, orderBy: { id: 'asc' } },
+      },
+    })
+    expect(
+      trades.map((t) => [
+        t.gameId,
+        t.traveler,
+        `${t.quantity} ${t.item.name}`,
+        t.skill?.name ?? null,
+        t.minLevel,
+        t.needsQuest,
+        t.costs.map((c) => `${c.quantity} ${c.item.name}`),
+      ])
+    ).toEqual([
+      [9501, 'Rumbagh', '1 Rough Stripped Wood', null, null, false, ['3 Hex Coin']],
+      [9502, 'Brico', '10 Rough Stripped Wood', 'Construction', 20, true, ['20 Hex Coin']],
+      [9503, 'Brico', '1 Rough Wood Scraps', null, null, false, ['5 Hex Coin', '2 Rough Plank']],
+    ])
+
+    const tables = fixtureTables()
+    tables.traveler_trade_order_desc = tables.traveler_trade_order_desc.filter((r) => r.id !== 9503)
+    await importTables(tables)
+    const gone = await db.travelerTrade.findUniqueOrThrow({
+      where: { gameId: 9503 },
+      include: { costs: true },
+    })
+    expect([gone.removedAt !== null, gone.costs.length]).toEqual([true, 2])
   })
 
   test('a gathering that left the game is marked, and comes back', async () => {

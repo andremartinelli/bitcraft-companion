@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { db } from '@/lib/db'
 import { calculate } from '@/services/calculator/calculate'
 import { emptyState } from '@/services/calculator/state_params'
-import { importTables, withSecondStrippedWoodRecipe } from '../../helpers/game_data'
+import { fixtureTables, importTables, withSecondStrippedWoodRecipe } from '../../helpers/game_data'
 import { addBothPlayers, charactersOnly, syncBothPlayers } from '../../helpers/inventory'
 
 const itemId = async (kind: 'item' | 'cargo', gameId: number) =>
@@ -26,8 +26,8 @@ describe('calculation as the page shows it', () => {
 
     // Round 1 gathers; nothing in stock, so the crafts (log, stripped wood,
     // plank) take rounds 2 to 4, each waiting
-    expect(panel.materials.map((m) => [m.item.name, m.qtyLabel, m.complete])).toEqual([
-      ['Rough Wood Trunk', '0 / 10', false],
+    expect(panel.materials.map((m) => [m.item.name, m.owned, m.needed, m.complete])).toEqual([
+      ['Rough Wood Trunk', 0, 10, false],
     ])
     expect(panel.materialsDone).toBe(0)
     expect(panel.rounds.map((r) => r.round)).toEqual([2, 3, 4])
@@ -51,9 +51,52 @@ describe('calculation as the page shows it', () => {
       ['Carpentry', 'Carpentry', ['R3 Rough Stripped Wood', 'R4 Rough Plank']],
       ['Forestry', 'Forestry', ['R1 Rough Wood Trunk', 'R2 Rough Wood Log']],
     ])
-    expect(panel.rounds[0].steps[0].waitingLabel).toBe('10 Rough Wood Trunk')
+    // Each card of a step: what they have of it / what it takes
+    const card = (i: { have: number; need: number; item: { name: string } }) =>
+      `${i.have}/${i.need} ${i.item.name}`
+    expect(panel.rounds[0].steps[0].inputs.map(card)).toEqual(['0/10 Rough Wood Trunk'])
+    const planks = panel.rounds.at(-1)!.steps[0]
+    expect([planks.inputs.map(card), planks.have, planks.needed]).toEqual([
+      ['0/20 Rough Stripped Wood'],
+      0,
+      10,
+    ])
     // Nothing done yet: nothing to hide
     expect(panel.doneCount).toBe(0)
+  })
+
+  test('an item a later round takes as it is: "guarde" where it is transformed, "Vai para" on its cards', async () => {
+    const plank = await itemId('item', 1030)
+    const stripped = await itemId('item', 1020)
+    // 10 planks take 20 stripped wood (round 4); 5 more stay as they are, a target
+    const panel = await calculate(
+      {
+        ...emptyState(),
+        targets: [
+          { itemId: plank, quantity: 10 },
+          { itemId: stripped, quantity: 5 },
+        ],
+      },
+      charactersOnly([])
+    )
+
+    const steps = panel.rounds.flatMap((r) => r.steps)
+    const planks = steps.find((s) => s.itemId === plank)!
+    expect(planks.inputs[0].keepLabel).toBe(
+      'Transforme só 20 Rough Stripped Wood: guarde 5 para o alvo do plano'
+    )
+    const strippedStep = steps.find((s) => s.itemId === stripped)!
+    expect(strippedStep.uses).toEqual({
+      total: '25',
+      lines: ['20 para Rough Plank (Rodada 4)', '5 para o alvo do plano'],
+    })
+    expect(planks.inputs[0].uses).toEqual(strippedStep.uses)
+    // One place only: nothing to say, nothing to keep
+    const logs = steps.find((s) => s.item.name === 'Rough Wood Log')!
+    expect([logs.uses, steps.find((s) => s.itemId === stripped)!.inputs[0].keepLabel]).toEqual([
+      null,
+      null,
+    ])
   })
 
   test('raw choices and owned quantities change the result', async () => {
@@ -76,10 +119,49 @@ describe('calculation as the page shows it', () => {
       'tratado como matéria-prima',
     ])
     expect(panel.materials.map((m) => m.item.name)).toEqual(['Rough Stripped Wood'])
-    // Stripped wood as raw material: no gathering gives it
-    expect(panel.materialGroups.map((g) => g.name)).toEqual([
-      'Outras fontes: loja, drop ou criatura',
+    // Stripped wood as raw material: no gathering gives it, so it leaves round 1
+    expect(panel.materialGroups).toEqual([])
+    expect(panel.otherSources?.entries.map((m) => m.item.name)).toEqual(['Rough Stripped Wood'])
+  })
+
+  test('"Outras fontes": the cheapest traveler, bought whole, and the Hex Coin in total', async () => {
+    const plank = await itemId('item', 1030)
+    const stripped = await itemId('item', 1020)
+    const hexCoin = await itemId('item', 1)
+    const state = {
+      ...emptyState(),
+      targets: [{ itemId: plank, quantity: 10 }],
+      choices: { [stripped]: 'raw' as const },
+      owned: { [stripped]: 5 },
+    }
+
+    // 15 of 20 stripped wood missing: 2 purchases of 10 at Brico (2 each beats Rumbagh's 3)
+    const panel = await calculate(state, charactersOnly([]))
+    const row = panel.otherSources!.entries[0]
+    expect([row.cost, row.purchaseLabel]).toEqual([
+      40,
+      'Brico: 10 por 20 Hex Coin · exige Construction Nv 20 e missão → 40 Hex Coin',
     ])
+    expect(panel.otherSources!.hexCoinLabel).toBe('40 Hex Coin para comprar')
+
+    // The plan asks for Hex Coin itself: the total adds it, and its line goes with it,
+    // even when a gathering gives some
+    const tables = fixtureTables()
+    tables.extraction_recipe_desc[0].extracted_item_stacks.push({
+      item_stack: { item_id: 1, quantity: 1, item_type: 'Item', durability: 0 },
+      probability: 0.1,
+    })
+    await importTables(tables)
+    const withCoins = await calculate(
+      { ...state, targets: [...state.targets, { itemId: hexCoin, quantity: 500 }] },
+      charactersOnly([])
+    )
+    const coins = withCoins.otherSources!.entries.find((m) => m.itemId === hexCoin)!
+    expect(coins.purchaseLabel).toBeNull()
+    expect(withCoins.gathered.map((m) => m.itemId)).not.toContain(hexCoin)
+    expect(withCoins.otherSources!.hexCoinLabel).toBe(
+      'Total: 540 Hex Coin (40 para comprar + 500 do plano)'
+    )
   })
 
   /*
@@ -98,8 +180,9 @@ describe('calculation as the page shows it', () => {
 
     expect(panel.inventory).toMatchObject({ available: true })
     expect([panel.trees[0].fromOwned, panel.trees[0].ownedSource]).toEqual([10, 'inventory'])
-    // The trunks that went into the planks they have show in "Coletar", covered
-    expect(panel.materials.map((m) => m.coveredLabel)).toContain('vocês já têm em Rough Plank')
+    // The card counts all they have, even more than the plan takes: 68/10
+    const planks = panel.rounds.flatMap((r) => r.steps).find((s) => s.itemId === plank)!
+    expect([planks.done, planks.have, planks.needed]).toEqual([true, 68, 10])
   })
 
   test('a value typed by hand wins, even 0; the rest comes from the inventory', async () => {
@@ -154,7 +237,18 @@ describe('calculation as the page shows it', () => {
     )
 
     const logs = panel.materials.find((m) => m.item.id === log)!
-    expect(logs.holdersLabel).toMatch(/^Nimbus \d+ \(.+\) · Quartz \d+ \(.+\)$/)
+    expect(logs.holders.map((h) => h.owner)).toEqual(['Nimbus', 'Quartz'])
+    // The planks' card of stripped wood: the 10 in stock of the 60 they take
+    const steps = panel.rounds.flatMap((r) => r.steps)
+    const planks = steps.find((s) => s.itemId === plank)!
+    expect(planks.inputs.map((i) => [i.have, i.need])).toEqual([[10, 60]])
+    const stripped = steps.find((s) => s.item.name === 'Rough Stripped Wood')!
+    expect([stripped.have, stripped.needed]).toEqual([10, 60])
+    // Each card knows where the item is, for its tooltip: the same for input and output
+    const where = (holders: typeof stripped.holders) =>
+      holders.map((h) => `${h.owner} ${h.quantity}: ${h.places.map((p) => p.name).join(', ')}`)
+    expect(where(planks.inputs[0].holders)).toEqual(where(stripped.holders))
+    expect(where(stripped.holders)).toEqual(['Nimbus 9: Mochila', "Quartz 1: Quartz's Cart (II)"])
   })
 
   test('a building: what it takes, then building it as the last round', async () => {
@@ -173,7 +267,7 @@ describe('calculation as the page shows it', () => {
       ['Starter House', 1, false],
     ])
     expect(panel.buildRound?.round).toBe(panel.rounds.at(-1)!.round + 1)
-    expect(panel.buildRound?.entries[0].waitingLabel).toContain('Rough Plank')
+    expect(panel.buildRound?.entries[0].inputs.map((i) => i.item.name)).toContain('Rough Plank')
   })
   test('"Esconder concluídos" counts the lines they have all of', async () => {
     const plank = await itemId('item', 1030)
@@ -191,8 +285,8 @@ describe('calculation as the page shows it', () => {
       ...panel.materials.filter((m) => m.complete).map((m) => m.item.name),
       ...panel.rounds.flatMap((r) => r.steps.filter((s) => s.done).map((s) => s.item.name)),
     ]
-    expect(done).toEqual(['Rough Wood Trunk', 'Rough Stripped Wood'])
-    expect(panel.doneCount).toBe(2)
+    expect(done).toEqual(['Rough Stripped Wood'])
+    expect(panel.doneCount).toBe(1)
   })
 
   test('"Trocar receita": a step made in more than one way lists them, the default first', async () => {

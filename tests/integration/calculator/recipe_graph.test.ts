@@ -1,3 +1,4 @@
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { describe, expect, test } from 'vitest'
 import { db } from '@/lib/db'
 import {
@@ -14,6 +15,37 @@ describe('recipe graph', () => {
 
     const snapshot = await db.recipeGraphSnapshot.findUniqueOrThrow({ where: { importId } })
     expect(deserializeGraph(snapshot.data)).toEqual(buildRecipeGraph(await loadGraphRows(db)))
+  })
+
+  test('prices what a traveler sells for Hex Coin alone, by the cheapest offer', async () => {
+    await importTables()
+    const graph = buildRecipeGraph(await loadGraphRows(db))
+    const id = async (gameId: number) =>
+      (await db.item.findUniqueOrThrow({ where: { kind_gameId: { kind: 'item', gameId } } })).id
+
+    expect(graph.hexCoinId).toBe(await id(1))
+    // 10 for 20 (2 each) beats 1 for 3, even asking for a level and a quest
+    expect(graph.purchases.get(await id(1020))).toEqual({
+      traveler: 'Brico',
+      quantity: 10,
+      price: 20,
+      skillName: 'Construction',
+      minLevel: 20,
+      needsQuest: true,
+    })
+    // Paid in planks too: no Hex Coin price
+    expect(graph.purchases.has(await id(1060))).toBe(false)
+  })
+
+  test('a snapshot made before the prices still loads, without them', async () => {
+    const { importId } = await importTables()
+    const { data } = await db.recipeGraphSnapshot.findUniqueOrThrow({ where: { importId } })
+    const old = JSON.parse(gunzipSync(data).toString('utf8'))
+    delete old.purchases
+    delete old.hexCoin
+
+    const graph = deserializeGraph(new Uint8Array(gzipSync(JSON.stringify(old))))
+    expect([graph.purchases.size, graph.hexCoinId]).toEqual([0, null])
   })
 
   test('the graph is kept until the next import', async () => {

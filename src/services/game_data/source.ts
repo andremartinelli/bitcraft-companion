@@ -21,6 +21,7 @@ export const GAME_TABLES = [
   'traveler_task_desc',
   'npc_desc',
   'quest_chain_desc',
+  'traveler_trade_order_desc',
 ] as const
 
 export type GameTable = (typeof GAME_TABLES)[number]

@@ -39,6 +39,23 @@ export interface Producer {
   deterministic: boolean
 }
 
+/** Hex Coin, the game's money: item_desc id 1 */
+export const HEX_COIN_GAME_ID = 1
+
+/** The cheapest way to buy an item with Hex Coin, at a traveler's shop */
+export interface Purchase {
+  traveler: string
+  /** How many one purchase gives (Aidunno: 10) */
+  quantity: number
+  /** Hex Coin per purchase */
+  price: number
+  /** The skill level the offer takes, if any: Cooking 40 */
+  skillName: string | null
+  minLevel: number | null
+  /** The shop hides it until a quest; the app can't tell who did it */
+  needsQuest: boolean
+}
+
 interface Possibility {
   probability: number
   items: Map<number, number>
@@ -63,7 +80,11 @@ export class RecipeGraph {
      */
     public gatheredDirectly: Set<number> = new Set(),
     /** Buildings (construction recipes): what each takes; they make no item */
-    public constructions: Map<number, GraphRecipe> = new Map()
+    public constructions: Map<number, GraphRecipe> = new Map(),
+    /** What a traveler sells for Hex Coin, by item: the cheapest offer */
+    public purchases: Map<number, Purchase> = new Map(),
+    /** Our id of the Hex Coin item, when the game data has it */
+    public hexCoinId: number | null = null
   ) {}
 
   /**
@@ -114,13 +135,24 @@ export interface GraphRows {
     quantity: number | null
   }[]
   gathers: { item_id: number; skill_name: string }[]
+  /** Travelers' offers paid only in Hex Coin */
+  purchases: {
+    item_id: number
+    traveler: string
+    quantity: number
+    price: number
+    skill_name: string | null
+    min_level: number | null
+    needs_quest: boolean
+  }[]
+  hexCoin: { id: number }[]
 }
 
 type Queryable = Pick<Prisma.TransactionClient, '$queryRaw'>
 
 /** The rows of the active game data the graph needs (removed items too: plans may name them) */
 export async function loadGraphRows(client: Queryable): Promise<GraphRows> {
-  const [items, recipes, inputs, outputs, lists, gathers] = await Promise.all([
+  const [items, recipes, inputs, outputs, lists, gathers, purchases, hexCoin] = await Promise.all([
     client.$queryRaw<GraphRows['items']>`
       SELECT id, name, tier, rarity, icon_asset_name, kind::text AS kind, tag, item_list_game_id,
              removed_at IS NOT NULL AS removed
@@ -159,8 +191,22 @@ export async function loadGraphRows(client: Queryable): Promise<GraphRows> {
       JOIN skills s ON s.id = e.skill_id
       WHERE e.removed_at IS NULL
       ORDER BY eo.id`,
+    // An offer with any other cost (a Hermit Crab Shell, Uncharted Doubloons) has no Hex Coin price
+    client.$queryRaw<GraphRows['purchases']>`
+      SELECT t.item_id, t.traveler, t.quantity, c.quantity AS price, s.name AS skill_name,
+             t.min_level, t.needs_quest
+      FROM traveler_trades t
+      JOIN traveler_trade_costs c ON c.traveler_trade_id = t.id
+      JOIN items coin ON coin.id = c.item_id AND coin.kind = 'item' AND coin.game_id = ${HEX_COIN_GAME_ID}
+      LEFT JOIN skills s ON s.id = t.skill_id
+      WHERE t.removed_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM traveler_trade_costs o
+                        WHERE o.traveler_trade_id = t.id AND o.id <> c.id)
+      ORDER BY t.id`,
+    client.$queryRaw<GraphRows['hexCoin']>`
+      SELECT id FROM items WHERE kind = 'item' AND game_id = ${HEX_COIN_GAME_ID}`,
   ])
-  return { items, recipes, inputs, outputs, lists, gathers }
+  return { items, recipes, inputs, outputs, lists, gathers, purchases, hexCoin }
 }
 
 export function buildRecipeGraph(rows: GraphRows): RecipeGraph {
@@ -264,7 +310,41 @@ export function buildRecipeGraph(rows: GraphRows): RecipeGraph {
   }
 
   const gathered = gatherersOf(rows.gathers, listGameIdOf, lists)
-  return new RecipeGraph(items, recipes, producers, gathered.skills, gathered.direct, constructions)
+  return new RecipeGraph(
+    items,
+    recipes,
+    producers,
+    gathered.skills,
+    gathered.direct,
+    constructions,
+    cheapestPurchases(rows.purchases),
+    rows.hexCoin[0]?.id ?? null
+  )
+}
+
+/**
+ * The offer each item is bought by: the lowest Hex Coin per unit; on a tie,
+ * the one that asks for no level or quest, then the smaller purchase.
+ */
+function cheapestPurchases(rows: GraphRows['purchases']) {
+  const asks = (p: Purchase) => Number(p.minLevel !== null) + Number(p.needsQuest)
+  const better = (a: Purchase, b: Purchase) =>
+    a.price / a.quantity - b.price / b.quantity || asks(a) - asks(b) || a.quantity - b.quantity
+  const purchases = new Map<number, Purchase>()
+  for (const row of rows) {
+    const offer: Purchase = {
+      traveler: row.traveler,
+      quantity: row.quantity,
+      price: row.price,
+      skillName: row.skill_name,
+      minLevel: row.min_level,
+      needsQuest: row.needs_quest,
+    }
+    const current = purchases.get(row.item_id)
+    if (row.quantity > 0 && (!current || better(offer, current) < 0))
+      purchases.set(row.item_id, offer)
+  }
+  return purchases
 }
 
 /**
@@ -346,6 +426,9 @@ interface Snapshot {
   producers: [number, [number, number, 0 | 1][]][]
   gatherers: [number, string][]
   direct: number[]
+  // The prices came later, without a new version: snapshots made before them still load (no prices)
+  purchases?: [number, string, number, number, string | null, number | null, 0 | 1][]
+  hexCoin?: number | null
 }
 
 const packRecipe = (r: GraphRecipe): SnapshotRecipe => [
@@ -418,6 +501,16 @@ export function serializeGraph(graph: RecipeGraph): Uint8Array<ArrayBuffer> {
     ]),
     gatherers: [...graph.gatherers],
     direct: [...graph.gatheredDirectly],
+    purchases: [...graph.purchases].map(([itemId, p]) => [
+      itemId,
+      p.traveler,
+      p.quantity,
+      p.price,
+      p.skillName,
+      p.minLevel,
+      p.needsQuest ? 1 : 0,
+    ]),
+    hexCoin: graph.hexCoinId,
   }
   return new Uint8Array(gzipSync(JSON.stringify(snapshot)))
 }
@@ -456,7 +549,16 @@ export function deserializeGraph(data: Uint8Array): RecipeGraph {
     ),
     new Map(snapshot.gatherers),
     new Set(snapshot.direct),
-    byId(snapshot.constructions.map(unpackRecipe))
+    byId(snapshot.constructions.map(unpackRecipe)),
+    new Map(
+      (snapshot.purchases ?? []).map(
+        ([itemId, traveler, quantity, price, skillName, minLevel, needsQuest]) => [
+          itemId,
+          { traveler, quantity, price, skillName, minLevel, needsQuest: needsQuest === 1 },
+        ]
+      )
+    ),
+    snapshot.hexCoin ?? null
   )
 }
 

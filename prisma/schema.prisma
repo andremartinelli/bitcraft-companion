@@ -179,6 +179,7 @@ model Skill {
   travelerTasks     TravelerTask[]
   taskTierUnlocks   TaskTierUnlock[]
   userProfessions   UserProfession[]
+  travelerTrades    TravelerTrade[]
 
   @@map("skills")
 }
@@ -243,6 +244,8 @@ model Item {
   listEntries        ItemListPossibilityItem[]
   claimTechInputs    ClaimTechInput[]
   travelerTaskInputs TravelerTaskInput[]
+  travelerTrades     TravelerTrade[]
+  travelerTradeCosts TravelerTradeCost[]
   extractionOutputs  ExtractionRecipeOutput[]
   planItems          PlanItem[]
   planChoices        PlanChoice[]
@@ -446,6 +449,47 @@ model TaskInventorySetting {
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("task_inventory_settings")
+}
+
+/// An offer of a traveler's shop (traveler_trade_order_desc): one item for a
+/// price in other items, usually Hex Coin (traveler_trade_costs). The Steps
+/// price what "Outras fontes" can buy with Hex Coin from these.
+model TravelerTrade {
+  id           Int       @id @default(autoincrement())
+  gameId       Int       @unique @map("game_id")
+  /// Who sells it: Rumbagh, Heimlich, Tamer...
+  traveler     String
+  /// What the offer gives, and how many at once (Aidunno: 10 per offer)
+  itemId       Int       @map("item_id")
+  item         Item      @relation(fields: [itemId], references: [id])
+  quantity     Int
+  /// The skill level it takes, if any (Aidunno: Cooking 40)
+  skillId      Int?      @map("skill_id")
+  skill        Skill?    @relation(fields: [skillId], references: [id])
+  minLevel     Int?      @map("min_level")
+  /// Hidden until a quest gives the knowledge it needs
+  needsQuest   Boolean   @map("needs_quest")
+  removedAt    DateTime? @map("removed_at") @db.Timestamptz(3)
+  lastImportId Int?      @map("last_import_id")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  costs TravelerTradeCost[]
+
+  @@index([itemId])
+  @@map("traveler_trades")
+}
+
+model TravelerTradeCost {
+  id              Int           @id @default(autoincrement())
+  travelerTradeId Int           @map("traveler_trade_id")
+  travelerTrade   TravelerTrade @relation(fields: [travelerTradeId], references: [id], onDelete: Cascade)
+  itemId          Int           @map("item_id")
+  item            Item          @relation(fields: [itemId], references: [id])
+  quantity        Int
+
+  @@index([travelerTradeId])
+  @@map("traveler_trade_costs")
 }
 
 /// A quest that unlocks a tier of a traveler's tasks in its skill (decided

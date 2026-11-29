@@ -134,8 +134,8 @@ export function withSetsAndTools(tables: Record<GameTable, RawRow[]> = fixtureTa
     item(9043, 'Ferralith Pickaxe', 1, 'Miner Tool'),
     item(9044, 'Cooking Pot', 1, 'Cook Tool'),
     item(9051, 'Pyrelite Axe', 2, 'Forester Tool'),
-    item(78117662, "Beginner's Settlement Research", 1, 'Research'),
-    item(1, 'Hex Coin', -1, 'Currency')
+    // The Hex Coin is in the base fixtures
+    item(78117662, "Beginner's Settlement Research", 1, 'Research')
   )
   tables.crafting_recipe_desc.push(
     recipe(901, 'Craft', 9001, 2),

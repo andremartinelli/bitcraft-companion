@@ -11,12 +11,14 @@ import {
   toHuntingRows,
   toTaskTierUnlockRows,
   toTravelerTaskRows,
+  toTravelerTradeRows,
   toItemListRows,
   toItemRows,
   type ClaimTechRow,
   type ExtractionRecipeRow,
   type TaskTierUnlockRow,
   type TravelerTaskRow,
+  type TravelerTradeRow,
   type ItemKey,
   type ItemListRow,
   type ItemRow,
@@ -83,6 +85,7 @@ export default class GameDataImporter {
       travelerTasks: await source.read('traveler_task_desc'),
       npcs: await source.read('npc_desc'),
       questChains: await source.read('quest_chain_desc'),
+      trades: await source.read('traveler_trade_order_desc'),
     }
 
     // Transform everything first: a format error must stop the import before any write.
@@ -103,6 +106,7 @@ export default class GameDataImporter {
     ]
     const travelerTaskRows = toTravelerTaskRows(tables.travelerTasks, tables.npcs)
     const taskTierUnlockRows = toTaskTierUnlockRows(tables.questChains, tables.items)
+    const travelerTradeRows = toTravelerTradeRows(tables.trades)
 
     return this.client.$transaction(
       async (tx) => {
@@ -147,6 +151,9 @@ export default class GameDataImporter {
         await upsertTravelerTasks(tx, travelerTaskRows, itemIds, stamp, summary)
         await upsertTaskTierUnlocks(tx, taskTierUnlockRows, stamp)
 
+        this.onProgress(`Lojas dos viajantes (${travelerTradeRows.length})`)
+        await upsertTravelerTrades(tx, travelerTradeRows, itemIds, lookups, stamp, summary)
+
         this.onProgress('Marcando o que saiu do jogo')
         summary.removed.items = await markRemoved(tx, 'items', stamp)
         summary.removed.itemLists = await markRemoved(tx, 'item_lists', stamp)
@@ -155,6 +162,7 @@ export default class GameDataImporter {
         await markRemoved(tx, 'extraction_recipes', stamp)
         await markRemoved(tx, 'traveler_tasks', stamp)
         await markRemoved(tx, 'task_tier_unlocks', stamp)
+        await markRemoved(tx, 'traveler_trades', stamp)
 
         this.onProgress('Grafo de receitas da calculadora')
         const graph = buildRecipeGraph(await loadGraphRows(tx))
@@ -175,6 +183,7 @@ export default class GameDataImporter {
           hunting: extractionRows.filter((row) => row.source === 'enemy').length,
           travelerTasks: travelerTaskRows.length,
           taskTierUnlocks: taskTierUnlockRows.length,
+          travelerTrades: travelerTradeRows.length,
         }
         // finished_at last: the app switches to this import (and its graph) only now
         await tx.gameDataImport.update({
@@ -565,6 +574,67 @@ async function upsertTaskTierUnlocks(tx: Tx, rows: TaskTierUnlockRow[], stamp: S
     ON CONFLICT (quest_chain_game_id) DO UPDATE SET
       skill_id = EXCLUDED.skill_id, tier = EXCLUDED.tier,
       removed_at = NULL, last_import_id = EXCLUDED.last_import_id, updated_at = EXCLUDED.updated_at`
+}
+
+async function upsertTravelerTrades(
+  tx: Tx,
+  rows: TravelerTradeRow[],
+  itemIds: Map<ItemKey, number>,
+  lookups: Lookups,
+  stamp: Stamp,
+  summary: ImportSummary
+) {
+  const known = knownIn(summary)
+  // An offer of an item the game data does not define has nothing to show
+  const offers = rows.flatMap((row) => {
+    const itemId = itemIds.get(row.item.key)
+    if (itemId === undefined) {
+      summary.skipped.missingItems++
+      return []
+    }
+    return [{ row, itemId }]
+  })
+  const values = offers.map(({ row, itemId }) => ({
+    game_id: row.gameId,
+    traveler: row.traveler,
+    item_id: itemId,
+    quantity: row.item.quantity,
+    skill_id: known(lookups.skills, row.skillId),
+    min_level: row.minLevel,
+    needs_quest: row.needsQuest,
+  }))
+  await tx.$executeRaw`
+    INSERT INTO traveler_trades (game_id, traveler, item_id, quantity, skill_id, min_level,
+                                 needs_quest, removed_at, last_import_id, created_at, updated_at)
+    SELECT r.game_id, r.traveler, r.item_id, r.quantity, r.skill_id, r.min_level, r.needs_quest,
+           NULL, ${stamp.importId}, ${stamp.now}, ${stamp.now}
+    FROM jsonb_to_recordset(${rowsJson(values)}::jsonb) AS r(
+      game_id int, traveler text, item_id int, quantity int, skill_id int, min_level int,
+      needs_quest boolean)
+    ON CONFLICT (game_id) DO UPDATE SET
+      traveler = EXCLUDED.traveler, item_id = EXCLUDED.item_id, quantity = EXCLUDED.quantity,
+      skill_id = EXCLUDED.skill_id, min_level = EXCLUDED.min_level,
+      needs_quest = EXCLUDED.needs_quest, removed_at = NULL,
+      last_import_id = EXCLUDED.last_import_id, updated_at = EXCLUDED.updated_at`
+
+  const tradeIds = new Map(
+    (await tx.travelerTrade.findMany({ select: { id: true, gameId: true } })).map((r) => [
+      r.gameId,
+      r.id,
+    ])
+  )
+  await tx.$executeRaw`
+    DELETE FROM traveler_trade_costs
+    WHERE traveler_trade_id IN (SELECT id FROM traveler_trades WHERE last_import_id = ${stamp.importId})`
+
+  const costs: object[] = []
+  for (const { row } of offers) {
+    const ownerId = tradeIds.get(row.gameId)!
+    for (const s of resolveStacks(row.costs, itemIds, summary)) {
+      costs.push({ owner_id: ownerId, item_id: s.itemId, quantity: s.quantity })
+    }
+  }
+  await insertStacks(tx, 'traveler_trade_costs', 'traveler_trade_id', costs)
 }
 
 async function upsertExtractionRecipes(

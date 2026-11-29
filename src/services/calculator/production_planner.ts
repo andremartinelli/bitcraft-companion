@@ -45,13 +45,6 @@ export interface PlanMaterial {
   owned: number
   missing: number
   approximate: boolean
-  /**
-   * How much of it already went into products they have (the wood in their
-   * Rough Planks): nothing to gather for that part. Not in `needed`.
-   */
-  covered: number
-  /** Those products */
-  coveredBy: number[]
 }
 
 /**
@@ -64,6 +57,8 @@ export interface PlanStep {
   recipeId: number
   /** How many to make (done: how many the plan takes from what they have) */
   quantity: number
+  /** How many the plan takes of it */
+  needed: number
   crafts: number
   /** Crafts whose inputs they already have */
   readyCrafts: number
@@ -192,8 +187,6 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
       owned: 0,
       missing: 0,
       approximate: false,
-      covered: 0,
-      coveredBy: [],
     }
     materials.set(itemId, total)
     return total
@@ -207,46 +200,11 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     total.approximate ||= node.approximate
   }
 
-  /**
-   * A product they already have, taken apart down to its raw materials, as
-   * "Coletar" shows them: covered, nothing to gather. Same recipes as the
-   * plan; the pool is not touched.
-   */
-  const cover = (
-    itemId: number,
-    quantity: number,
-    path: Set<number>,
-    approximate: boolean,
-    product: number
-  ) => {
-    const producer = path.has(itemId) || path.size >= MAX_DEPTH ? undefined : chosenProducer(itemId)
-    if (!producer) {
-      const total = materialOf(itemId)
-      total.covered += quantity
-      total.approximate ||= approximate
-      if (!total.coveredBy.includes(product)) total.coveredBy.push(product)
-      return
-    }
-    const recipe = graph.recipes.get(producer.recipeId)!
-    const crafts = producer.deterministic
-      ? Math.ceil(quantity / producer.yield - EPSILON)
-      : quantity / producer.yield
-    const childPath = new Set(path).add(itemId)
-    for (const input of recipe.inputs) {
-      cover(
-        input.itemId,
-        input.quantity * crafts,
-        childPath,
-        approximate || !producer.deterministic,
-        product
-      )
-    }
-  }
-
   const newStep = (itemId: number, recipeId: number, done: boolean): StepTotal => ({
     itemId,
     recipeId,
     quantity: 0,
+    needed: 0,
     crafts: 0,
     readyCrafts: 0,
     approximate: false,
@@ -264,6 +222,7 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     if (!producer) return
     const step = current ?? newStep(node.itemId, producer.recipeId, true)
     step.quantity += node.needed
+    step.needed += node.needed
     step.approximate ||= node.approximate
     if (parentId !== null) step.usedBy.add(parentId)
     steps.set(node.itemId, step)
@@ -274,6 +233,7 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     const current = steps.get(node.itemId)
     const step = current && !current.done ? current : newStep(node.itemId, node.recipeId!, false)
     step.quantity += node.missing
+    step.needed += node.needed
     step.crafts += node.crafts
     step.approximate ||= node.approximate
     // The share of the inputs they have limits the crafts: 4 of 10 trunks, 4 of 10 splits
@@ -375,12 +335,9 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     if (missing <= EPSILON) {
       node.reason = 'owned'
       // What they have still shows, complete: a raw material in "Coletar",
-      // something made in the round of the step that uses it, and what it is
-      // made of in "Coletar" too
-      if (chosenProducer(itemId)) {
-        addOwned(node, parentId)
-        cover(itemId, node.needed, path, approximate, itemId)
-      } else addMaterial(node)
+      // something made in the round of the step that uses it
+      if (chosenProducer(itemId)) addOwned(node, parentId)
+      else addMaterial(node)
       return node
     }
     if (path.has(itemId)) {
@@ -544,6 +501,7 @@ function orderSteps(
       itemId: step.itemId,
       recipeId: step.recipeId,
       quantity: step.quantity,
+      needed: step.needed,
       crafts: step.crafts,
       readyCrafts: step.readyCrafts,
       approximate: step.approximate,
