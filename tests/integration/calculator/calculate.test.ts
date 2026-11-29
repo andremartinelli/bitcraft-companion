@@ -202,6 +202,11 @@ describe('calculation as the page shows it', () => {
     expect(planks.inputs.map((i) => [i.have, i.need])).toEqual([[10, 60]])
     const stripped = steps.find((s) => s.item.name === 'Rough Stripped Wood')!
     expect([stripped.have, stripped.needed]).toEqual([10, 60])
+    // Each card knows where the item is, for its tooltip: the same for input and output
+    const where = (holders: typeof stripped.holders) =>
+      holders.map((h) => `${h.owner} ${h.quantity}: ${h.places.map((p) => p.name).join(', ')}`)
+    expect(where(planks.inputs[0].holders)).toEqual(where(stripped.holders))
+    expect(where(stripped.holders)).toEqual(['Nimbus 9: Mochila', "Quartz 1: Quartz's Cart (II)"])
   })
 
   test('a building: what it takes, then building it as the last round', async () => {

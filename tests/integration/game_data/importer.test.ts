@@ -242,7 +242,11 @@ describe('game data importer', () => {
     await importTables()
     const trades = await db.travelerTrade.findMany({
       orderBy: { gameId: 'asc' },
-      include: { item: true, skill: true, costs: { include: { item: true }, orderBy: { id: 'asc' } } },
+      include: {
+        item: true,
+        skill: true,
+        costs: { include: { item: true }, orderBy: { id: 'asc' } },
+      },
     })
     expect(
       trades.map((t) => [

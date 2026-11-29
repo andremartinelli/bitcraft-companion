@@ -158,7 +158,9 @@ export function present(
     const offer = graph.purchases.get(material.itemId)
     // Bought whole: 15 Aidunno take 2 purchases of 10
     const purchases =
-      offer && material.missing > EPSILON ? Math.ceil(material.missing / offer.quantity - EPSILON) : 0
+      offer && material.missing > EPSILON
+        ? Math.ceil(material.missing / offer.quantity - EPSILON)
+        : 0
     const cost = offer ? purchases * offer.price : 0
     const otherSource = !graph.gatherers.has(material.itemId)
     return {
@@ -194,6 +196,7 @@ export function present(
       item: item(i.itemId),
       need: i.quantity * times,
       have: haveOf(i.itemId),
+      holders: whoHas(i.itemId),
     }))
 
   /**
@@ -257,6 +260,8 @@ export function present(
       inputs: inputsOf(recipe, s.crafts),
       /** All they have of it, for its card: "900/600" */
       have: haveOf(s.itemId),
+      /** Who has it and in which places: the card's tooltip */
+      holders: whoHas(s.itemId),
       /** Done: where what they have is, "Nimbus 600 · Quartz 14" (the card says how much) */
       haveLabel: s.done ? holdersLabelOf(s.itemId) : null,
     }

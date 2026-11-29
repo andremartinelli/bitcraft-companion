@@ -8,8 +8,10 @@ import {
   Heading,
   HStack,
   NativeSelect,
+  Portal,
   Stack,
   Text,
+  Tooltip,
 } from '@chakra-ui/react'
 import { createContext, Fragment, use, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { LuCircleCheck } from 'react-icons/lu'
@@ -34,6 +36,7 @@ type Step = Round['steps'][number]
 type Material = CalculatorPanel['materials'][number]
 type Build = NonNullable<CalculatorPanel['buildRound']>['entries'][number]
 type Input = Step['inputs'][number]
+type Holder = Step['holders'][number]
 type ProfessionSteps = CalculatorPanel['professions'][number]
 
 /** "Concluídos: Colapsar": finished boxes start closed (remembered apart) */
@@ -60,15 +63,7 @@ function Hint({ children }: { children: ReactNode }) {
 }
 
 /** One line of a round: the cards, then what to know about them */
-function Row({
-  done,
-  ready,
-  children,
-}: {
-  done?: boolean
-  ready?: boolean
-  children: ReactNode
-}) {
+function Row({ done, ready, children }: { done?: boolean; ready?: boolean; children: ReactNode }) {
   return (
     <Flex
       as="li"
@@ -131,6 +126,44 @@ function HaveNeed({
 }
 
 /**
+ * A card with where they keep the item, on hover or focus: each owner (a
+ * character or a claim) and each of its places, a chest by its name
+ */
+function WhereTip({ holders, children }: { holders: Holder[]; children: ReactNode }) {
+  if (!holders.length) return children
+  return (
+    <Tooltip.Root openDelay={150} closeDelay={50} lazyMount unmountOnExit>
+      <Tooltip.Trigger asChild>
+        <span>{children}</span>
+      </Tooltip.Trigger>
+      <Portal>
+        <Tooltip.Positioner>
+          <Tooltip.Content>
+            <Tooltip.Arrow>
+              <Tooltip.ArrowTip />
+            </Tooltip.Arrow>
+            <Stack gap="1.5" py="0.5">
+              {holders.map((holder) => (
+                <Box key={holder.owner}>
+                  <Text fontWeight="semibold">
+                    {holder.owner} · {formatNumber(holder.quantity)}
+                  </Text>
+                  {holder.places.map((place) => (
+                    <Text key={place.name} ps="3">
+                      {place.name}: {formatNumber(place.quantity)}
+                    </Text>
+                  ))}
+                </Box>
+              ))}
+            </Stack>
+          </Tooltip.Content>
+        </Tooltip.Positioner>
+      </Portal>
+    </Tooltip.Root>
+  )
+}
+
+/**
  * "[300/456 Unfired Brick] + [32/32 Water Bucket] → [0/160 Sturdy Brick]":
  * what the crafts take, then what they make (the output, passed as children)
  */
@@ -148,10 +181,12 @@ function Flow({
       {inputs.map((input, index) => (
         <Fragment key={`${input.item.id}:${index}`}>
           {index > 0 && <Muted>+</Muted>}
-          <ItemChip
-            item={input.item}
-            amount={<HaveNeed have={input.have} need={input.need} approximate={approximate} />}
-          />
+          <WhereTip holders={input.holders}>
+            <ItemChip
+              item={input.item}
+              amount={<HaveNeed have={input.have} need={input.need} approximate={approximate} />}
+            />
+          </WhereTip>
         </Fragment>
       ))}
       {inputs.length > 0 && <Muted>→</Muted>}
@@ -183,10 +218,12 @@ function StepWhere({ step }: { step: Step }) {
 function MaterialRow({ row }: { row: Material }) {
   return (
     <Row done={row.complete}>
-      <ItemChip
-        item={row.item}
-        amount={<HaveNeed have={row.have} need={row.needed} approximate={row.approximate} />}
-      />
+      <WhereTip holders={row.holders}>
+        <ItemChip
+          item={row.item}
+          amount={<HaveNeed have={row.have} need={row.needed} approximate={row.approximate} />}
+        />
+      </WhereTip>
       {row.holdersLabel && <Muted>{row.holdersLabel}</Muted>}
       {!row.complete ? (
         <Text as="span" color="orange.fg">
@@ -201,10 +238,12 @@ function MaterialRow({ row }: { row: Material }) {
 
 function StepRow({ step, onChoice }: { step: Step; onChoice: ResultProps['onChoice'] }) {
   const output = (
-    <ItemChip
-      item={step.item}
-      amount={<HaveNeed have={step.have} need={step.needed} approximate={step.approximate} />}
-    />
+    <WhereTip holders={step.holders}>
+      <ItemChip
+        item={step.item}
+        amount={<HaveNeed have={step.have} need={step.needed} approximate={step.approximate} />}
+      />
+    </WhereTip>
   )
   return (
     <Row done={step.done} ready={step.ready}>
@@ -657,9 +696,8 @@ export function CalculatorResult({
                 ? 'Primeiro, coletar a matéria-prima. Depois, cada item uma vez, somando a árvore inteira: uma rodada só depende das anteriores e, dentro dela, vai por estação. '
                 : 'Cada profissão com a coleta e a fabricação dela, na ordem das rodadas. '}
               No card, o que vocês têm / o que precisa: vermelho abaixo de 60%, amarelo até 99%,
-              verde completo.{' '}
-              <strong>Riscado é o que vocês já têm:</strong> não precisa fazer nem coletar o que vai
-              nele.
+              verde completo. <strong>Riscado é o que vocês já têm:</strong> não precisa fazer nem
+              coletar o que vai nele.
             </Hint>
             {saveOtherSteps && mine.length > 0 && (
               <OtherStepsSelect value={mode} save={saveOtherSteps} />
@@ -736,7 +774,11 @@ export function CalculatorResult({
                           complete={done === box.entries.length}
                         >
                           {box.entries.map((entry) => (
-                            <StepRow key={entry.step.itemId} step={entry.step} onChoice={onChoice} />
+                            <StepRow
+                              key={entry.step.itemId}
+                              step={entry.step}
+                              onChoice={onChoice}
+                            />
                           ))}
                         </ProfessionBox>
                       )

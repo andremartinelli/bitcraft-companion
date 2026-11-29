@@ -341,7 +341,8 @@ function cheapestPurchases(rows: GraphRows['purchases']) {
       needsQuest: row.needs_quest,
     }
     const current = purchases.get(row.item_id)
-    if (row.quantity > 0 && (!current || better(offer, current) < 0)) purchases.set(row.item_id, offer)
+    if (row.quantity > 0 && (!current || better(offer, current) < 0))
+      purchases.set(row.item_id, offer)
   }
   return purchases
 }
