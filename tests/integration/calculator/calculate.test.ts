@@ -56,7 +56,7 @@ describe('calculation as the page shows it', () => {
       `${i.have}/${i.need} ${i.item.name}`
     expect(panel.rounds[0].steps[0].inputs.map(card)).toEqual(['0/10 Rough Wood Trunk'])
     const planks = panel.rounds.at(-1)!.steps[0]
-    expect([planks.inputs.map(card), planks.owned, planks.needed]).toEqual([
+    expect([planks.inputs.map(card), planks.have, planks.needed]).toEqual([
       ['0/20 Rough Stripped Wood'],
       0,
       10,
@@ -140,6 +140,9 @@ describe('calculation as the page shows it', () => {
     expect([panel.trees[0].fromOwned, panel.trees[0].ownedSource]).toEqual([10, 'inventory'])
     // The trunks that went into the planks they have show in "Coletar", covered
     expect(panel.materials.map((m) => m.coveredLabel)).toContain('vocês já têm em Rough Plank')
+    // The card counts all they have, even more than the plan takes: 68/10
+    const planks = panel.rounds.flatMap((r) => r.steps).find((s) => s.itemId === plank)!
+    expect([planks.done, planks.have, planks.needed]).toEqual([true, 68, 10])
   })
 
   test('a value typed by hand wins, even 0; the rest comes from the inventory', async () => {
@@ -200,7 +203,7 @@ describe('calculation as the page shows it', () => {
     const planks = steps.find((s) => s.itemId === plank)!
     expect(planks.inputs.map((i) => [i.have, i.need])).toEqual([[10, 60]])
     const stripped = steps.find((s) => s.item.name === 'Rough Stripped Wood')!
-    expect([stripped.owned, stripped.needed]).toEqual([10, 60])
+    expect([stripped.have, stripped.needed]).toEqual([10, 60])
   })
 
   test('a building: what it takes, then building it as the last round', async () => {

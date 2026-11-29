@@ -182,7 +182,7 @@ function StepWhere({ step }: { step: Step }) {
 
 function MaterialRow({ row }: { row: Material }) {
   // Only covered: all of it already went into what they have
-  const have = row.onlyCovered ? row.covered : row.owned
+  const have = row.onlyCovered ? row.covered : row.have
   const need = row.onlyCovered ? row.covered : row.needed
   return (
     <Row done={row.complete}>
@@ -209,7 +209,7 @@ function StepRow({ step, onChoice }: { step: Step; onChoice: ResultProps['onChoi
   const output = (
     <ItemChip
       item={step.item}
-      amount={<HaveNeed have={step.owned} need={step.needed} approximate={step.approximate} />}
+      amount={<HaveNeed have={step.have} need={step.needed} approximate={step.approximate} />}
     />
   )
   return (

@@ -173,6 +173,8 @@ export function present(
       complete: material.missing <= EPSILON,
       /** Only covered: nothing to gather, it all went into what they have */
       onlyCovered,
+      /** All they have of it, even more than the plan takes: "900/600" */
+      have: haveOf(material.itemId),
       // Where some of it is matters only when some has to be gathered
       holders: onlyCovered ? [] : whoHas(material.itemId),
       holdersLabel: onlyCovered ? '' : holdersLabelOf(material.itemId),
@@ -199,19 +201,15 @@ export function present(
   const otherRows = materials.filter((m) => m.otherSource)
 
   /**
-   * What all the crafts of a step (or a building) take, and how much of it
-   * they have: what is not missing ("300/456 Rough Plank")
+   * What all the crafts of a step (or a building) take, and all they have of
+   * it ("900/600 Rough Plank"): an item two steps take shows the same stock in both
    */
-  const inputsOf = (
-    recipe: GraphRecipe | undefined,
-    times: number,
-    waitingOn: { itemId: number; missing: number }[]
-  ) =>
-    (recipe?.inputs ?? []).map((i) => {
-      const need = i.quantity * times
-      const missing = waitingOn.find((w) => w.itemId === i.itemId)?.missing ?? 0
-      return { item: item(i.itemId), need, have: Math.max(0, need - missing) }
-    })
+  const inputsOf = (recipe: GraphRecipe | undefined, times: number) =>
+    (recipe?.inputs ?? []).map((i) => ({
+      item: item(i.itemId),
+      need: i.quantity * times,
+      have: haveOf(i.itemId),
+    }))
 
   /**
    * "Trocar receita": every recipe that makes the item, the default one first,
@@ -271,19 +269,11 @@ export function present(
       // A done step has nothing left to make: not "ready", complete
       ready: !s.done && s.readyCrafts >= s.crafts - EPSILON,
       /** What the crafts take ("≈" when the output is random) */
-      inputs: inputsOf(recipe, s.crafts, s.waitingOn),
-      /**
-       * Done: why nothing goes into it, "vocês já têm 614 · Nimbus 600 · Quartz 14"
-       * (the plan takes only part of it)
-       */
-      haveLabel: s.done
-        ? [
-            `vocês já têm ${numberFormat.format(Math.max(haveOf(s.itemId), s.quantity))}`,
-            holdersLabelOf(s.itemId),
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        : null,
+      inputs: inputsOf(recipe, s.crafts),
+      /** All they have of it, for its card: "900/600" */
+      have: haveOf(s.itemId),
+      /** Done: where what they have is, "Nimbus 600 · Quartz 14" (the card says how much) */
+      haveLabel: s.done ? holdersLabelOf(s.itemId) : null,
     }
   }
   // Round 1 of the page is gathering ("Coletar"): the crafts start at round 2
@@ -473,7 +463,7 @@ export function present(
     round: (rounds.at(-1)?.round ?? 1) + 1,
     entries: result.builds.map((b) => {
       const recipe = construction(b.recipeId)
-      return { ...b, recipe, inputs: inputsOf(recipe, b.quantity, b.waitingOn) }
+      return { ...b, recipe, inputs: inputsOf(recipe, b.quantity) }
     }),
   }
 
