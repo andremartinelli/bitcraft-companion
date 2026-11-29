@@ -85,19 +85,30 @@ export function verbOf(template: string) {
 
 const blankToNull = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null)
 
+/**
+ * Items only the game's developers get (decided 2026-11-29): the "DEVELOPER
+ * ITEM" tag (Developer Axe, Master Tool...) and deeds the game describes as
+ * "you shouldn't have this" (Deed: Dev). No recipe, gathering or shop gives
+ * them; left out of the import, so one imported before gets removed_at.
+ */
+export const isDeveloperItem = (raw: RawRow) =>
+  raw.tag === 'DEVELOPER ITEM' || /you shouldn.?t have/i.test(raw.description ?? '')
+
 export function toItemRows(items: RawRow[], cargo: RawRow[]): ItemRow[] {
   return [
-    ...items.map((raw) => ({
-      kind: 'item' as const,
-      gameId: raw.id,
-      name: raw.name,
-      description: blankToNull(raw.description),
-      tier: raw.tier,
-      tag: blankToNull(raw.tag),
-      rarity: blankToNull(raw.rarity),
-      iconAssetName: blankToNull(raw.icon_asset_name),
-      itemListGameId: raw.item_list_id || null,
-    })),
+    ...items
+      .filter((raw) => !isDeveloperItem(raw))
+      .map((raw) => ({
+        kind: 'item' as const,
+        gameId: raw.id,
+        name: raw.name,
+        description: blankToNull(raw.description),
+        tier: raw.tier,
+        tag: blankToNull(raw.tag),
+        rarity: blankToNull(raw.rarity),
+        iconAssetName: blankToNull(raw.icon_asset_name),
+        itemListGameId: raw.item_list_id || null,
+      })),
     ...cargo.map((raw) => ({
       kind: 'cargo' as const,
       gameId: raw.id,

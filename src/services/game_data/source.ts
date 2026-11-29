@@ -116,10 +116,14 @@ export class LocalSource implements GameDataSource {
  * Tables held in memory. Used by the tests to tweak a fixture between runs.
  */
 export class MemorySource implements GameDataSource {
-  constructor(public tables: Record<GameTable, RawRow[]>) {}
+  constructor(
+    public tables: Record<GameTable, RawRow[]>,
+    /** As if it came from this commit of the game data */
+    private commitSha: string | null = null
+  ) {}
 
   async describe(): Promise<SourceInfo> {
-    return { source: 'memory', commitSha: null, date: null }
+    return { source: 'memory', commitSha: this.commitSha, date: null }
   }
 
   async read(table: GameTable): Promise<RawRow[]> {

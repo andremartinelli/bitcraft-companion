@@ -40,12 +40,12 @@ npm run game-data:import      # dados do jogo (uns 15 s); rode de novo a cada pa
 npm run dev                   # http://localhost:3100
 ```
 
-O `game-data:import` baixa os dados do repositório da comunidade [BitCraftToolBox/BitCraft_GameData](https://github.com/BitCraftToolBox/BitCraft_GameData) e grava no banco de `DATABASE_URL_UNPOOLED`. Em produção, ele roda pelo workflow manual "Importar dados do jogo" do GitHub Actions, contra o Neon, e nunca na Vercel (veja `.github/workflows/game-data-import.yml`):
+O `game-data:import` baixa os dados do repositório da comunidade [BitCraftToolBox/BitCraft_GameData](https://github.com/BitCraftToolBox/BitCraft_GameData) e grava no banco de `DATABASE_URL_UNPOOLED`. Em produção, ele roda pelo GitHub Actions, contra o Neon, e nunca na Vercel: em toda release, uma vez por dia quando os dados do jogo têm commit novo, e à mão pelo workflow "Importar dados do jogo" (veja `.github/workflows/game-data-import.yml`):
 - o que é novo entra;
 - o que saiu do jogo é marcado como removido (nada é apagado);
 - itens renomeados aparecem no resumo.
 
-Opções: `-- --commit=<sha>` importa um commit específico, e `-- --path=<pasta>` lê os JSONs de uma pasta local.
+Opções: `-- --commit=<sha>` importa um commit específico, `-- --path=<pasta>` lê os JSONs de uma pasta local, e `-- --if-new` só importa um commit mais novo que a última importação.
 
 ## Contas
 

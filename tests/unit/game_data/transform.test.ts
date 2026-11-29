@@ -3,6 +3,7 @@ import {
   GameDataFormatError,
   resolveRecipeName,
   toCraftingRecipeRows,
+  toItemRows,
   verbOf,
 } from '@/services/game_data/transform'
 import { fixtureTables } from '../../helpers/game_data'
@@ -18,6 +19,31 @@ describe('game data transform', () => {
   test('takes the verb from the first word of the template', () => {
     expect(verbOf('Revert to {0}')).toBe('Revert')
     expect(verbOf('Scrap {1}')).toBe('Scrap')
+  })
+
+  test("leaves out the items only the game's developers get", () => {
+    const item = (id: number, name: string, tag: string, description = '') => ({
+      id,
+      name,
+      description,
+      tier: 1,
+      tag,
+      rarity: 'Common',
+      item_list_id: 0,
+    })
+    const rows = toItemRows(
+      [
+        item(123460, 'Developer Axe', 'DEVELOPER ITEM'),
+        item(99, 'Deed: Dev', 'Deed', "Weird... you shouldn't have this."),
+        item(100426475, 'Deed: Rough Bonnet - Stylish Blue', 'Deed', 'Test deed description'),
+        item(1030, 'Rough Plank', 'Plank'),
+      ],
+      []
+    )
+    expect(rows.map((row) => row.name)).toEqual([
+      'Deed: Rough Bonnet - Stylish Blue',
+      'Rough Plank',
+    ])
   })
 
   test('stops on a recipe with two skill requirements', () => {

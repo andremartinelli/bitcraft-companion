@@ -4,6 +4,7 @@
 #
 # 1. Tests: typecheck, lint and the whole suite, with a Postgres just for them.
 # 2. Deploy: the migrations on Neon and the production deploy on Vercel.
+# 3. Game data: the import, with this version's code (also daily in game-data-import.yml).
 #
 # Repository secrets (Settings → Secrets and variables → Actions):
 # - VERCEL_TOKEN: a token from the Vercel account (vercel.com/account/settings/tokens)
@@ -80,6 +81,8 @@ jobs:
           test -n "$VERCEL_PROJECT_ID" || { echo "::error::Falta o segredo VERCEL_PROJECT_ID."; exit 1; }
           test -n "$VERCEL_TOKEN" || { echo "::error::Falta o segredo VERCEL_TOKEN."; exit 1; }
           test -n "$DATABASE_URL_UNPOOLED" || { echo "::error::Falta o segredo DATABASE_URL_UNPOOLED."; exit 1; }
+          # The repository is public, and so are the logs: Prisma prints Neon's address
+          node -e 'const u = new URL(process.env.DATABASE_URL_UNPOOLED); console.log(`::add-mask::${u.host}`); console.log(`::add-mask::${u.hostname}`)'
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
@@ -91,3 +94,28 @@ jobs:
         run: npx prisma migrate deploy
       - name: Deploy de produção
         run: npx --yes vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"
+
+  # Every release imports the game data with its own code: the recipe graph the
+  # app reads (recipe_graph_snapshots) is built by the import, so a change to it
+  # shows at once, and a new game patch comes in too. A failure keeps the
+  # previous import (it runs in one transaction); the deploy above stays.
+  game-data:
+    name: Dados do jogo
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+      # The job's own token: without one, GitHub's API allows 60 calls an hour per runner IP
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Esconde o endereço do Neon
+        run: node -e 'const u = new URL(process.env.DATABASE_URL_UNPOOLED); console.log(`::add-mask::${u.host}`); console.log(`::add-mask::${u.hostname}`)'
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Importação
+        run: npm run game-data:import

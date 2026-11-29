@@ -63,6 +63,22 @@ export default class GameDataImporter {
     private client: Db = db
   ) {}
 
+  /**
+   * The daily check: imports only a commit of the game data newer than the
+   * latest finished import's; null when it is the same, and nothing is written.
+   * A source without a commit (a folder, the tests' memory) always imports.
+   */
+  async runIfNew(source: GameDataSource): Promise<ImportSummary | null> {
+    const { commitSha } = await source.describe()
+    const latest = await this.client.gameDataImport.findFirst({
+      where: { finishedAt: { not: null } },
+      orderBy: { id: 'desc' },
+      select: { commitSha: true },
+    })
+    if (commitSha && latest?.commitSha === commitSha) return null
+    return this.run(source)
+  }
+
   async run(source: GameDataSource): Promise<ImportSummary> {
     const info = await source.describe()
     this.onProgress(
