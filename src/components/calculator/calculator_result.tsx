@@ -64,7 +64,7 @@ function Hint({ children }: { children: ReactNode }) {
 }
 
 /** One line of a round: the cards, then what to know about them */
-function Row({ done, ready, children }: { done?: boolean; ready?: boolean; children: ReactNode }) {
+function Row({ done, children }: { done?: boolean; children: ReactNode }) {
   return (
     <Flex
       as="li"
@@ -77,9 +77,7 @@ function Row({ done, ready, children }: { done?: boolean; ready?: boolean; child
       borderTopWidth="1px"
       color={done ? 'fg.muted' : undefined}
       textDecoration={done ? 'line-through' : undefined}
-      bg={ready ? 'green.subtle' : undefined}
       px="2"
-      rounded={ready ? 'sm' : undefined}
       // A card is its own box: the line's strike would stop at its edge
       css={{ '&[data-done] .item-chip > span': { textDecoration: 'line-through' } }}
     >
@@ -285,7 +283,7 @@ function StepRow({ step, onChoice }: { step: Step; onChoice: ResultProps['onChoi
     </CardTip>
   )
   return (
-    <Row done={step.done} ready={step.ready}>
+    <Row done={step.done}>
       {step.done ? (
         output
       ) : (
@@ -313,7 +311,7 @@ function StepRow({ step, onChoice }: { step: Step; onChoice: ResultProps['onChoi
 function BuildRow({ build }: { build: Build }) {
   const recipe = build.recipe
   return (
-    <Row ready={build.ready}>
+    <Row>
       <Flow inputs={build.inputs}>
         <StaticChip>
           <Text as="span" fontWeight="semibold" fontVariantNumeric="tabular-nums">
