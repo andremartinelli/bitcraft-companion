@@ -157,8 +157,6 @@ describe('production planner', () => {
         owned: 0,
         missing: 10,
         approximate: false,
-        covered: 0,
-        coveredBy: [],
       },
     ])
   })
@@ -180,8 +178,6 @@ describe('production planner', () => {
         owned: 4,
         missing: 6,
         approximate: false,
-        covered: 0,
-        coveredBy: [],
       },
     ])
   })
@@ -201,8 +197,6 @@ describe('production planner', () => {
         owned: 10,
         missing: 0,
         approximate: false,
-        covered: 0,
-        coveredBy: [],
       },
     ])
     expect(result.steps[0].readyCrafts).toBe(10)
@@ -215,19 +209,8 @@ describe('production planner', () => {
       state({ targets: [{ itemId: item.plank, quantity: 10 }], owned: { [item.stripped]: 25 } })
     )
 
-    // Nothing to gather, but what went into the stripped wood still shows:
-    // 20 stripped wood, 20 logs, 10 trunks
-    expect(result.materials).toEqual([
-      {
-        itemId: item.trunk,
-        needed: 0,
-        owned: 0,
-        missing: 0,
-        approximate: false,
-        covered: 10,
-        coveredBy: [item.stripped],
-      },
-    ])
+    // Nothing to gather: what went into the stripped wood doesn't show
+    expect(result.materials).toEqual([])
     expect(
       result.steps.map((s) => [s.itemId, s.round, s.done, s.quantity, s.crafts, s.readyCrafts])
     ).toEqual([

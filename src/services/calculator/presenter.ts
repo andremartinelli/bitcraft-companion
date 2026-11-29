@@ -155,12 +155,6 @@ export function present(
 
   const materials = result.materials.map((material) => {
     const approx = material.approximate ? '≈ ' : ''
-    const products = material.coveredBy.map((id) => item(id).name)
-    const productsLabel =
-      products.length > 2
-        ? `${products.slice(0, 2).join(', ')} e mais ${products.length - 2}`
-        : products.join(' e ')
-    const onlyCovered = material.needed <= EPSILON
     const offer = graph.purchases.get(material.itemId)
     // Bought whole: 15 Aidunno take 2 purchases of 10
     const purchases =
@@ -171,19 +165,10 @@ export function present(
       ...material,
       item: item(material.itemId),
       complete: material.missing <= EPSILON,
-      /** Only covered: nothing to gather, it all went into what they have */
-      onlyCovered,
       /** All they have of it, even more than the plan takes: "900/600" */
       have: haveOf(material.itemId),
-      // Where some of it is matters only when some has to be gathered
-      holders: onlyCovered ? [] : whoHas(material.itemId),
-      holdersLabel: onlyCovered ? '' : holdersLabelOf(material.itemId),
-      /** "vocês já têm em Rough Plank"; besides a need, "90 já em Rough Plank" */
-      coveredLabel: !material.covered
-        ? null
-        : onlyCovered
-          ? `vocês já têm em ${productsLabel}`
-          : `${approx}${numberFormat.format(material.covered)} já em ${productsLabel}`,
+      holders: whoHas(material.itemId),
+      holdersLabel: holdersLabelOf(material.itemId),
       /** No gathering gives it: bought, dropped, a quest... ("Outras fontes") */
       otherSource,
       /** Hex Coin to buy what is missing, at the cheapest traveler; 0 when it isn't sold */

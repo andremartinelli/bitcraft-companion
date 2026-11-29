@@ -138,8 +138,6 @@ describe('calculation as the page shows it', () => {
 
     expect(panel.inventory).toMatchObject({ available: true })
     expect([panel.trees[0].fromOwned, panel.trees[0].ownedSource]).toEqual([10, 'inventory'])
-    // The trunks that went into the planks they have show in "Coletar", covered
-    expect(panel.materials.map((m) => m.coveredLabel)).toContain('vocês já têm em Rough Plank')
     // The card counts all they have, even more than the plan takes: 68/10
     const planks = panel.rounds.flatMap((r) => r.steps).find((s) => s.itemId === plank)!
     expect([planks.done, planks.have, planks.needed]).toEqual([true, 68, 10])
@@ -240,8 +238,8 @@ describe('calculation as the page shows it', () => {
       ...panel.materials.filter((m) => m.complete).map((m) => m.item.name),
       ...panel.rounds.flatMap((r) => r.steps.filter((s) => s.done).map((s) => s.item.name)),
     ]
-    expect(done).toEqual(['Rough Wood Trunk', 'Rough Stripped Wood'])
-    expect(panel.doneCount).toBe(2)
+    expect(done).toEqual(['Rough Stripped Wood'])
+    expect(panel.doneCount).toBe(1)
   })
 
   test('"Trocar receita": a step made in more than one way lists them, the default first', async () => {

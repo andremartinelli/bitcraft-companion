@@ -181,25 +181,19 @@ function StepWhere({ step }: { step: Step }) {
 }
 
 function MaterialRow({ row }: { row: Material }) {
-  // Only covered: all of it already went into what they have
-  const have = row.onlyCovered ? row.covered : row.have
-  const need = row.onlyCovered ? row.covered : row.needed
   return (
     <Row done={row.complete}>
       <ItemChip
         item={row.item}
-        amount={<HaveNeed have={have} need={need} approximate={row.approximate} />}
+        amount={<HaveNeed have={row.have} need={row.needed} approximate={row.approximate} />}
       />
       {row.holdersLabel && <Muted>{row.holdersLabel}</Muted>}
       {!row.complete ? (
         <Text as="span" color="orange.fg">
           faltam {row.approximate ? '≈ ' : ''}
           {formatNumber(row.missing)}
-          {row.coveredLabel ? ` · ${row.coveredLabel}` : ''}
         </Text>
-      ) : (
-        row.coveredLabel && <Muted>{row.coveredLabel}</Muted>
-      )}
+      ) : null}
       {!row.complete && row.purchaseLabel && <Muted>{row.purchaseLabel}</Muted>}
     </Row>
   )
@@ -557,7 +551,7 @@ export function CalculatorResult({
         ))}
         <Hint>
           {panel.gathered.length
-            ? 'Ao lado do item, com quem está. Riscado com "já têm em": já foi usado em algo pronto que vocês têm.'
+            ? 'Ao lado do item, com quem está.'
             : panel.otherSources
               ? 'Nada para coletar no mundo.'
               : 'Nada para coletar: vocês já têm tudo.'}
