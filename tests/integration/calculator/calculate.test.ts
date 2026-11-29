@@ -195,7 +195,7 @@ describe('calculation as the page shows it', () => {
     )
 
     const logs = panel.materials.find((m) => m.item.id === log)!
-    expect(logs.holdersLabel).toMatch(/^Nimbus \d+ \(.+\) · Quartz \d+ \(.+\)$/)
+    expect(logs.holders.map((h) => h.owner)).toEqual(['Nimbus', 'Quartz'])
     // The planks' card of stripped wood: the 10 in stock of the 60 they take
     const steps = panel.rounds.flatMap((r) => r.steps)
     const planks = steps.find((s) => s.itemId === plank)!

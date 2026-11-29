@@ -224,7 +224,6 @@ function MaterialRow({ row }: { row: Material }) {
           amount={<HaveNeed have={row.have} need={row.needed} approximate={row.approximate} />}
         />
       </WhereTip>
-      {row.holdersLabel && <Muted>{row.holdersLabel}</Muted>}
       {!row.complete ? (
         <Text as="span" color="orange.fg">
           faltam {row.approximate ? '≈ ' : ''}
@@ -256,9 +255,7 @@ function StepRow({ step, onChoice }: { step: Step; onChoice: ResultProps['onChoi
       )}
       {step.recipes.length > 0 && <RecipePicker step={step} onChoice={onChoice} />}
       <StepWhere step={step} />
-      {step.done ? (
-        <Muted>{step.haveLabel}</Muted>
-      ) : step.ready ? (
+      {step.done ? null : step.ready ? (
         <Ready>pronto para fazer</Ready>
       ) : (
         step.wholeReadyCrafts > 0 && (
@@ -590,7 +587,7 @@ export function CalculatorResult({
         ))}
         <Hint>
           {panel.gathered.length
-            ? 'Ao lado do item, com quem está.'
+            ? 'Passe o mouse em um card para ver onde está o item.'
             : panel.otherSources
               ? 'Nada para coletar no mundo.'
               : 'Nada para coletar: vocês já têm tudo.'}

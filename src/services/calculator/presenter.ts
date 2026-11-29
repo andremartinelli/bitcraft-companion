@@ -11,7 +11,7 @@ import {
   type PlanResult,
   type PlanStep,
 } from '@/services/calculator/production_planner'
-import { ANY_PROFESSION, holdersLabel, type ItemHolder } from '@/services/inventory/professions'
+import { ANY_PROFESSION, type ItemHolder } from '@/services/inventory/professions'
 
 const EPSILON = 1e-9
 // The same format as the views' formatNumber, for labels built here
@@ -147,8 +147,6 @@ export function present(
   // A value typed by hand says nothing about where the items are
   const whoHas = (itemId: number) =>
     sources[itemId] === 'manual' ? [] : (holders?.get(itemId) ?? [])
-  /** "Nimbus 3 (Banco) · Quartz 1 (Mochila)" */
-  const holdersLabelOf = (itemId: number) => holdersLabel(whoHas(itemId))
   /** What they have of an item: the value typed by hand, else the inventory */
   const haveOf = (itemId: number) =>
     sources[itemId] === 'manual' ? (state.owned[itemId] ?? 0) : (totals?.get(itemId) ?? 0)
@@ -169,8 +167,8 @@ export function present(
       complete: material.missing <= EPSILON,
       /** All they have of it, even more than the plan takes: "900/600" */
       have: haveOf(material.itemId),
+      /** Who has it and in which places: the card's tooltip */
       holders: whoHas(material.itemId),
-      holdersLabel: holdersLabelOf(material.itemId),
       /** No gathering gives it: bought, dropped, a quest... ("Outras fontes") */
       otherSource,
       /** Hex Coin to buy what is missing, at the cheapest traveler; 0 when it isn't sold */
@@ -262,8 +260,6 @@ export function present(
       have: haveOf(s.itemId),
       /** Who has it and in which places: the card's tooltip */
       holders: whoHas(s.itemId),
-      /** Done: where what they have is, "Nimbus 600 · Quartz 14" (the card says how much) */
-      haveLabel: s.done ? holdersLabelOf(s.itemId) : null,
     }
   }
   // Round 1 of the page is gathering ("Coletar"): the crafts start at round 2
