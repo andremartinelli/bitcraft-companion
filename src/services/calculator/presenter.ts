@@ -16,6 +16,8 @@ import { ANY_PROFESSION, type ItemHolder } from '@/services/inventory/profession
 const EPSILON = 1e-9
 // The same format as the views' formatNumber, for labels built here
 const numberFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
+/** "a, b e c" */
+const listFormat = new Intl.ListFormat('pt-BR')
 
 /** Whole crafts: random outputs give fractions, and nobody does 0,01 of a craft */
 const wholeCrafts = (crafts: number) => Math.ceil(crafts - EPSILON)
@@ -151,6 +153,110 @@ export function present(
   const haveOf = (itemId: number) =>
     sources[itemId] === 'manual' ? (state.owned[itemId] ?? 0) : (totals?.get(itemId) ?? 0)
 
+  /** A construction recipe by id; one that left the game still shows */
+  const construction = (id: number): GraphRecipe =>
+    graph.constructions.get(id) ?? {
+      id,
+      name: `Construção #${id}`,
+      verb: 'Build',
+      skillName: null,
+      skillLevel: null,
+      stationName: null,
+      stationTier: null,
+      toolName: null,
+      toolTier: null,
+      actionsRequired: 0,
+      hidden: false,
+      inputs: [],
+    }
+
+  // Building comes after every craft: the round after the last one ("Rodada 1" gathers)
+  const buildRoundNumber = Math.max(1, ...result.steps.map((s) => s.round + 1)) + 1
+
+  /**
+   * Where each item goes (decided 2026-11-29): every step, building and target
+   * that takes it, in round order. A target is kept as it is, at the end (round null).
+   */
+  interface Use {
+    label: string
+    need: number
+    round: number | null
+    approximate: boolean
+  }
+  const uses = new Map<number, Use[]>()
+  const addUse = (itemId: number, use: Use) => {
+    const list = uses.get(itemId) ?? []
+    const same = list.find((u) => u.label === use.label && u.round === use.round)
+    if (same) same.need += use.need
+    else list.push(use)
+    uses.set(itemId, list)
+  }
+  for (const s of result.steps) {
+    if (s.done) continue
+    for (const i of graph.recipes.get(s.recipeId)?.inputs ?? []) {
+      addUse(i.itemId, {
+        label: item(s.itemId).name,
+        need: i.quantity * s.crafts,
+        round: s.round + 1,
+        approximate: s.approximate,
+      })
+    }
+  }
+  for (const b of result.builds) {
+    const recipe = construction(b.recipeId)
+    for (const i of recipe.inputs) {
+      addUse(i.itemId, {
+        label: recipe.name,
+        need: i.quantity * b.quantity,
+        round: buildRoundNumber,
+        approximate: false,
+      })
+    }
+  }
+  for (const t of state.targets) {
+    addUse(t.itemId, {
+      label: 'o alvo do plano',
+      need: t.quantity,
+      round: null,
+      approximate: false,
+    })
+  }
+  const lateness = (use: Use) => use.round ?? Infinity
+  for (const list of uses.values()) list.sort((a, b) => lateness(a) - lateness(b))
+
+  const amountOf = (n: number, approximate: boolean) =>
+    `${approximate ? '≈ ' : ''}${numberFormat.format(n)}`
+  const useLabel = (u: Use) =>
+    `${amountOf(u.need, u.approximate)} para ${u.label}${u.round ? ` (Rodada ${u.round})` : ''}`
+  /** "Vai para", in a card's tooltip: only when the item goes to more than one place */
+  const usesOf = (itemId: number) => {
+    const list = uses.get(itemId) ?? []
+    if (list.length < 2) return null
+    return {
+      total: amountOf(
+        list.reduce((sum, u) => sum + u.need, 0),
+        list.some((u) => u.approximate)
+      ),
+      lines: list.map(useLabel),
+    }
+  }
+  /**
+   * "Transforme só 480 Sturdy Wood Log: guarde 160 para Sturdy Brick (Rodada 5)":
+   * a later round (or the target) takes the same item as it is, so not all of it
+   * goes in here
+   */
+  const keepLabelOf = (
+    itemId: number,
+    need: number,
+    round: number,
+    approximate: boolean,
+    verb: string
+  ) => {
+    const later = (uses.get(itemId) ?? []).filter((u) => lateness(u) > round)
+    if (!later.length) return null
+    return `${verb} só ${amountOf(need, approximate)} ${item(itemId).name}: guarde ${listFormat.format(later.map(useLabel))}`
+  }
+
   const materials = result.materials.map((material) => {
     const approx = material.approximate ? '≈ ' : ''
     const offer = graph.purchases.get(material.itemId)
@@ -168,8 +274,9 @@ export function present(
       complete: material.missing <= EPSILON,
       /** All they have of it, even more than the plan takes: "900/600" */
       have: haveOf(material.itemId),
-      /** Who has it and in which places: the card's tooltip */
+      /** Who has it and in which places, and where it goes: the card's tooltip */
       holders: whoHas(material.itemId),
+      uses: usesOf(material.itemId),
       /** No gathering gives it: bought, dropped, a quest... ("Outras fontes") */
       otherSource,
       /** Hex Coin to buy what is missing, at the cheapest traveler; 0 when it isn't sold */
@@ -190,12 +297,20 @@ export function present(
    * What all the crafts of a step (or a building) take, and all they have of
    * it ("900/600 Rough Plank"): an item two steps take shows the same stock in both
    */
-  const inputsOf = (recipe: GraphRecipe | undefined, times: number) =>
+  const inputsOf = (
+    recipe: GraphRecipe | undefined,
+    times: number,
+    round: number,
+    approximate: boolean,
+    verb = 'Transforme'
+  ) =>
     (recipe?.inputs ?? []).map((i) => ({
       item: item(i.itemId),
       need: i.quantity * times,
       have: haveOf(i.itemId),
       holders: whoHas(i.itemId),
+      uses: usesOf(i.itemId),
+      keepLabel: keepLabelOf(i.itemId, i.quantity * times, round, approximate, verb),
     }))
 
   /**
@@ -256,11 +371,12 @@ export function present(
       // A done step has nothing left to make: not "ready", complete
       ready: !s.done && s.readyCrafts >= s.crafts - EPSILON,
       /** What the crafts take ("≈" when the output is random) */
-      inputs: inputsOf(recipe, s.crafts),
+      inputs: inputsOf(recipe, s.crafts, s.round + 1, s.approximate),
       /** All they have of it, for its card: "900/600" */
       have: haveOf(s.itemId),
       /** Who has it and in which places: the card's tooltip */
       holders: whoHas(s.itemId),
+      uses: usesOf(s.itemId),
     }
   }
   // Round 1 of the page is gathering ("Coletar"): the crafts start at round 2
@@ -428,29 +544,11 @@ export function present(
     }
   }
 
-  /** A construction recipe by id; one that left the game still shows */
-  const construction = (id: number): GraphRecipe =>
-    graph.constructions.get(id) ?? {
-      id,
-      name: `Construção #${id}`,
-      verb: 'Build',
-      skillName: null,
-      skillLevel: null,
-      stationName: null,
-      stationTier: null,
-      toolName: null,
-      toolTier: null,
-      actionsRequired: 0,
-      hidden: false,
-      inputs: [],
-    }
-
-  // Building comes after every craft: the round after the last one
   const buildRound = {
-    round: (rounds.at(-1)?.round ?? 1) + 1,
+    round: buildRoundNumber,
     entries: result.builds.map((b) => {
       const recipe = construction(b.recipeId)
-      return { ...b, recipe, inputs: inputsOf(recipe, b.quantity) }
+      return { ...b, recipe, inputs: inputsOf(recipe, b.quantity, buildRoundNumber, false, 'Use') }
     }),
   }
 

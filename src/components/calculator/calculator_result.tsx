@@ -37,6 +37,7 @@ type Material = CalculatorPanel['materials'][number]
 type Build = NonNullable<CalculatorPanel['buildRound']>['entries'][number]
 type Input = Step['inputs'][number]
 type Holder = Step['holders'][number]
+type Uses = Step['uses']
 type ProfessionSteps = CalculatorPanel['professions'][number]
 
 /** "Concluídos: Colapsar": finished boxes start closed (remembered apart) */
@@ -125,12 +126,27 @@ function HaveNeed({
   )
 }
 
+const TipTitle = ({ children }: { children: ReactNode }) => (
+  <Text textStyle="xs" opacity="0.7" textTransform="uppercase" letterSpacing="wide">
+    {children}
+  </Text>
+)
+
 /**
- * A card with where they keep the item, on hover or focus: each owner (a
- * character or a claim) and each of its places, a chest by its name
+ * A card's tooltip, on hover or focus: where the item goes, when more than one
+ * step takes it ("Vai para"), and where they keep it: each owner (a character
+ * or a claim) and each of its places, a chest by its name
  */
-function WhereTip({ holders, children }: { holders: Holder[]; children: ReactNode }) {
-  if (!holders.length) return children
+function CardTip({
+  holders,
+  uses,
+  children,
+}: {
+  holders: Holder[]
+  uses: Uses
+  children: ReactNode
+}) {
+  if (!holders.length && !uses) return children
   return (
     <Tooltip.Root openDelay={150} closeDelay={50} lazyMount unmountOnExit>
       <Tooltip.Trigger asChild>
@@ -142,19 +158,32 @@ function WhereTip({ holders, children }: { holders: Holder[]; children: ReactNod
             <Tooltip.Arrow>
               <Tooltip.ArrowTip />
             </Tooltip.Arrow>
-            <Stack gap="1.5" py="0.5">
-              {holders.map((holder) => (
-                <Box key={holder.owner}>
-                  <Text fontWeight="semibold">
-                    {holder.owner} · {formatNumber(holder.quantity)}
-                  </Text>
-                  {holder.places.map((place) => (
-                    <Text key={place.name} ps="3">
-                      {place.name}: {formatNumber(place.quantity)}
-                    </Text>
+            <Stack gap="2" py="0.5">
+              {uses && (
+                <Box>
+                  <TipTitle>Vai para · {uses.total}</TipTitle>
+                  {uses.lines.map((line) => (
+                    <Text key={line}>{line}</Text>
                   ))}
                 </Box>
-              ))}
+              )}
+              {holders.length > 0 && (
+                <Stack gap="1.5">
+                  <TipTitle>Onde está</TipTitle>
+                  {holders.map((holder) => (
+                    <Box key={holder.owner}>
+                      <Text fontWeight="semibold">
+                        {holder.owner} · {formatNumber(holder.quantity)}
+                      </Text>
+                      {holder.places.map((place) => (
+                        <Text key={place.name} ps="3">
+                          {place.name}: {formatNumber(place.quantity)}
+                        </Text>
+                      ))}
+                    </Box>
+                  ))}
+                </Stack>
+              )}
             </Stack>
           </Tooltip.Content>
         </Tooltip.Positioner>
@@ -181,12 +210,12 @@ function Flow({
       {inputs.map((input, index) => (
         <Fragment key={`${input.item.id}:${index}`}>
           {index > 0 && <Muted>+</Muted>}
-          <WhereTip holders={input.holders}>
+          <CardTip holders={input.holders} uses={input.uses}>
             <ItemChip
               item={input.item}
               amount={<HaveNeed have={input.have} need={input.need} approximate={approximate} />}
             />
-          </WhereTip>
+          </CardTip>
         </Fragment>
       ))}
       {inputs.length > 0 && <Muted>→</Muted>}
@@ -194,6 +223,17 @@ function Flow({
     </>
   )
 }
+
+/** "⚠️ Transforme só 480 …: guarde 160 para …": one line each, below the cards */
+const KeepWarnings = ({ inputs }: { inputs: Input[] }) =>
+  inputs.map(
+    (input) =>
+      input.keepLabel && (
+        <Text key={input.item.id} as="span" flexBasis="full" color="orange.fg">
+          ⚠️ {input.keepLabel}
+        </Text>
+      )
+  )
 
 /** Where a step is done: station (or tool) and level; the recipe's name in the tooltip */
 function StepWhere({ step }: { step: Step }) {
@@ -218,12 +258,12 @@ function StepWhere({ step }: { step: Step }) {
 function MaterialRow({ row }: { row: Material }) {
   return (
     <Row done={row.complete}>
-      <WhereTip holders={row.holders}>
+      <CardTip holders={row.holders} uses={row.uses}>
         <ItemChip
           item={row.item}
           amount={<HaveNeed have={row.have} need={row.needed} approximate={row.approximate} />}
         />
-      </WhereTip>
+      </CardTip>
       {!row.complete ? (
         <Text as="span" color="orange.fg">
           faltam {row.approximate ? '≈ ' : ''}
@@ -237,12 +277,12 @@ function MaterialRow({ row }: { row: Material }) {
 
 function StepRow({ step, onChoice }: { step: Step; onChoice: ResultProps['onChoice'] }) {
   const output = (
-    <WhereTip holders={step.holders}>
+    <CardTip holders={step.holders} uses={step.uses}>
       <ItemChip
         item={step.item}
         amount={<HaveNeed have={step.have} need={step.needed} approximate={step.approximate} />}
       />
-    </WhereTip>
+    </CardTip>
   )
   return (
     <Row done={step.done} ready={step.ready}>
@@ -265,6 +305,7 @@ function StepRow({ step, onChoice }: { step: Step; onChoice: ResultProps['onChoi
           </Muted>
         )
       )}
+      {!step.done && <KeepWarnings inputs={step.inputs} />}
     </Row>
   )
 }
@@ -288,6 +329,7 @@ function BuildRow({ build }: { build: Build }) {
         {recipe.toolName ? ` · ${recipe.toolName} T${recipe.toolTier}` : ''}
       </Muted>
       {build.ready && <Ready>pronto para construir</Ready>}
+      <KeepWarnings inputs={build.inputs} />
     </Row>
   )
 }

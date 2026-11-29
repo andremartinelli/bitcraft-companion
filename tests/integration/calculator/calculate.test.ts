@@ -65,6 +65,40 @@ describe('calculation as the page shows it', () => {
     expect(panel.doneCount).toBe(0)
   })
 
+  test('an item a later round takes as it is: "guarde" where it is transformed, "Vai para" on its cards', async () => {
+    const plank = await itemId('item', 1030)
+    const stripped = await itemId('item', 1020)
+    // 10 planks take 20 stripped wood (round 4); 5 more stay as they are, a target
+    const panel = await calculate(
+      {
+        ...emptyState(),
+        targets: [
+          { itemId: plank, quantity: 10 },
+          { itemId: stripped, quantity: 5 },
+        ],
+      },
+      charactersOnly([])
+    )
+
+    const steps = panel.rounds.flatMap((r) => r.steps)
+    const planks = steps.find((s) => s.itemId === plank)!
+    expect(planks.inputs[0].keepLabel).toBe(
+      'Transforme só 20 Rough Stripped Wood: guarde 5 para o alvo do plano'
+    )
+    const strippedStep = steps.find((s) => s.itemId === stripped)!
+    expect(strippedStep.uses).toEqual({
+      total: '25',
+      lines: ['20 para Rough Plank (Rodada 4)', '5 para o alvo do plano'],
+    })
+    expect(planks.inputs[0].uses).toEqual(strippedStep.uses)
+    // One place only: nothing to say, nothing to keep
+    const logs = steps.find((s) => s.item.name === 'Rough Wood Log')!
+    expect([logs.uses, steps.find((s) => s.itemId === stripped)!.inputs[0].keepLabel]).toEqual([
+      null,
+      null,
+    ])
+  })
+
   test('raw choices and owned quantities change the result', async () => {
     const plank = await itemId('item', 1030)
     const stripped = await itemId('item', 1020)
