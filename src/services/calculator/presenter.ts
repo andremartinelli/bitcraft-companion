@@ -16,8 +16,6 @@ import { ANY_PROFESSION, type ItemHolder } from '@/services/inventory/profession
 const EPSILON = 1e-9
 // The same format as the views' formatNumber, for labels built here
 const numberFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
-/** "a, b e c" */
-const listFormat = new Intl.ListFormat('pt-BR')
 
 /** Whole crafts: random outputs give fractions, and nobody does 0,01 of a craft */
 const wholeCrafts = (crafts: number) => Math.ceil(crafts - EPSILON)
@@ -241,21 +239,18 @@ export function present(
     }
   }
   /**
-   * "Transforme só 480 Sturdy Wood Log: guarde 160 para Sturdy Brick (Rodada 5)":
-   * a later round (or the target) takes the same item as it is, so not all of it
-   * goes in here
+   * "Faça só 10 Rough Plank" (decided 2026-11-30): a later round (or the
+   * target) takes an input as it is, and what they have of it doesn't cover
+   * both, so making more here takes it from there. Where each input goes is
+   * in its card's "Vai para".
    */
-  const keepLabelOf = (
-    itemId: number,
-    need: number,
-    round: number,
-    approximate: boolean,
-    verb: string
-  ) => {
-    const later = (uses.get(itemId) ?? []).filter((u) => lateness(u) > round)
-    if (!later.length) return null
-    return `${verb} só ${amountOf(need, approximate)} ${item(itemId).name}: guarde ${listFormat.format(later.map(useLabel))}`
-  }
+  const tight = (recipe: GraphRecipe | undefined, times: number, round: number) =>
+    (recipe?.inputs ?? []).some((i) => {
+      const later = (uses.get(i.itemId) ?? [])
+        .filter((u) => lateness(u) > round)
+        .reduce((sum, u) => sum + u.need, 0)
+      return later > 0 && haveOf(i.itemId) < i.quantity * times + later - EPSILON
+    })
 
   const materials = result.materials.map((material) => {
     const approx = material.approximate ? '≈ ' : ''
@@ -297,20 +292,13 @@ export function present(
    * What all the crafts of a step (or a building) take, and all they have of
    * it ("900/600 Rough Plank"): an item two steps take shows the same stock in both
    */
-  const inputsOf = (
-    recipe: GraphRecipe | undefined,
-    times: number,
-    round: number,
-    approximate: boolean,
-    verb = 'Transforme'
-  ) =>
+  const inputsOf = (recipe: GraphRecipe | undefined, times: number) =>
     (recipe?.inputs ?? []).map((i) => ({
       item: item(i.itemId),
       need: i.quantity * times,
       have: haveOf(i.itemId),
       holders: whoHas(i.itemId),
       uses: usesOf(i.itemId),
-      keepLabel: keepLabelOf(i.itemId, i.quantity * times, round, approximate, verb),
     }))
 
   /**
@@ -361,6 +349,9 @@ export function present(
 
   const step = (s: PlanStep) => {
     const recipe = graph.recipes.get(s.recipeId)
+    const producer = graph.producers.get(s.itemId)?.find((p) => p.recipeId === s.recipeId)
+    // What the crafts give: 3 crafts of 2 make 6, even when 5 are missing
+    const makes = producer?.deterministic ? s.crafts * producer.yield : s.quantity
     return {
       ...s,
       item: item(s.itemId),
@@ -371,7 +362,12 @@ export function present(
       // A done step has nothing left to make: not "ready", complete
       ready: !s.done && s.readyCrafts >= s.crafts - EPSILON,
       /** What the crafts take ("≈" when the output is random) */
-      inputs: inputsOf(recipe, s.crafts, s.round + 1, s.approximate),
+      inputs: inputsOf(recipe, s.crafts),
+      /** "Faça só 10 Rough Plank": a later step needs an input they are short of */
+      keepLabel:
+        !s.done && tight(recipe, s.crafts, s.round + 1)
+          ? `Faça só ${amountOf(makes, s.approximate)} ${item(s.itemId).name}`
+          : null,
       /** All they have of it, for its card: "900/600" */
       have: haveOf(s.itemId),
       /** Who has it and in which places: the card's tooltip */
@@ -548,7 +544,14 @@ export function present(
     round: buildRoundNumber,
     entries: result.builds.map((b) => {
       const recipe = construction(b.recipeId)
-      return { ...b, recipe, inputs: inputsOf(recipe, b.quantity, buildRoundNumber, false, 'Use') }
+      return {
+        ...b,
+        recipe,
+        inputs: inputsOf(recipe, b.quantity),
+        keepLabel: tight(recipe, b.quantity, buildRoundNumber)
+          ? `Construa só ${numberFormat.format(b.quantity)}× ${recipe.name}`
+          : null,
+      }
     }),
   }
 
@@ -559,11 +562,9 @@ export function present(
         index,
         item: item(t.itemId),
         quantity: t.quantity,
-        /** The previous tier its recipe takes, and whether they marked it as theirs */
+        /** The previous tier its recipe takes, and how many of it one item takes */
         previousTier:
-          previous === null
-            ? null
-            : { item: item(previous), owned: (state.owned[previous] ?? 0) > 0 },
+          previous === null ? null : { item: item(previous.itemId), perUnit: previous.perUnit },
       }
     }),
     /** The buildings of the plan, as listed at the top */

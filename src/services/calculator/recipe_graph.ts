@@ -209,6 +209,24 @@ export async function loadGraphRows(client: Queryable): Promise<GraphRows> {
   return { items, recipes, inputs, outputs, lists, gathers, purchases, hexCoin }
 }
 
+export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic']
+
+/**
+ * A random output that only varies the rarity of one piece (a Pyrelite Quill
+ * comes out Common 70%, Uncommon 30%): its lowest rarity stands for any, so
+ * one craft gives one, since the next tier has a recipe for each rarity
+ * (decided 2026-11-30). Null for any other list.
+ */
+function rarityFloor(items: Map<number, GraphItem>, reachable: Set<number>) {
+  const variants = [...reachable].map((id) => items.get(id))
+  const [first] = variants
+  if (variants.length < 2 || !first) return null
+  if (variants.some((v) => v?.name !== first.name || v.tag !== first.tag)) return null
+  const rank = (v: GraphItem) => RARITIES.indexOf(v.rarity ?? '')
+  if (variants.some((v) => rank(v!) === -1)) return null
+  return variants.reduce((low, v) => (rank(v!) < rank(low!) ? v : low))!.id
+}
+
 export function buildRecipeGraph(rows: GraphRows): RecipeGraph {
   const items = new Map<number, GraphItem>()
   const listGameIdOf = new Map<number, number>()
@@ -291,8 +309,13 @@ export function buildRecipeGraph(rows: GraphRows): RecipeGraph {
     if (!possibilities) continue
     const all = [...possibilities.values()]
     const reachable = new Set(all.flatMap((p) => [...p.items.keys()]))
+    const floor = rarityFloor(items, reachable)
     for (const itemId of reachable) {
-      const amounts = all.map((p) => p.items.get(itemId) ?? 0)
+      const amounts = all.map((p) =>
+        itemId === floor
+          ? [...p.items.values()].reduce((sum, amount) => sum + amount, 0)
+          : (p.items.get(itemId) ?? 0)
+      )
       const expected = all.reduce((sum, p, i) => sum + p.probability * amounts[i], 0)
       const totalProbability = all.reduce((sum, p) => sum + p.probability, 0)
       const deterministic =

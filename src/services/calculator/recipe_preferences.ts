@@ -1,4 +1,4 @@
-import type { GraphRecipe, RecipeGraph } from '@/services/calculator/recipe_graph'
+import { RARITIES, type GraphRecipe, type RecipeGraph } from '@/services/calculator/recipe_graph'
 import { GATHERING_PROFESSIONS } from '@/services/calculator/steps_view'
 
 /**
@@ -7,8 +7,6 @@ import { GATHERING_PROFESSIONS } from '@/services/calculator/steps_view'
  * hand). Each rule adds to a recipe's penalty; the default recipe has the
  * lowest one (see defaultProducer).
  */
-
-const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic']
 
 /** Recipes the owner chose by hand: item name -> a text that only the standard recipe's inputs have */
 const STANDARD_INPUT: Record<string, string> = {
