@@ -245,15 +245,12 @@ function Flow({
   )
 }
 
-/** "⚠️ Transforme só 480 …: guarde 160 para …": one line each, below the cards */
-const KeepWarnings = ({ inputs }: { inputs: Input[] }) =>
-  inputs.map(
-    (input) =>
-      input.keepLabel && (
-        <Text key={input.item.id} as="span" flexBasis="full" color="orange.fg">
-          ⚠️ {input.keepLabel}
-        </Text>
-      )
+/** "⚠️ Faça só 10 Rough Plank": one line below the cards */
+const KeepWarning = ({ label }: { label: string | null }) =>
+  label && (
+    <Text as="span" flexBasis="full" color="orange.fg">
+      ⚠️ {label}
+    </Text>
   )
 
 /** Where a step is done: station (or tool) and level; the recipe's name in the tooltip */
@@ -325,7 +322,7 @@ function StepRow({ step, onChoice }: { step: Step; onChoice: ResultProps['onChoi
           </Muted>
         )
       )}
-      {!step.done && <KeepWarnings inputs={step.inputs} />}
+      <KeepWarning label={step.keepLabel} />
     </Row>
   )
 }
@@ -349,7 +346,7 @@ function BuildRow({ build }: { build: Build }) {
         {recipe.toolName ? ` · ${recipe.toolName} T${recipe.toolTier}` : ''}
       </Muted>
       {build.ready && <Ready>pronto para construir</Ready>}
-      <KeepWarnings inputs={build.inputs} />
+      <KeepWarning label={build.keepLabel} />
     </Row>
   )
 }

@@ -199,10 +199,39 @@ export function setChoice(state: CalculatorState, itemId: number, value: string)
 }
 
 /** "" removes the value typed by hand (the inventory counts again); 0 is kept */
+/** The previous tier a target's recipe takes: the target's index, the piece, how many one target takes */
+export interface PreviousTierOf {
+  index: number
+  itemId: number
+  perUnit: number
+}
+
+/** How many of a previous-tier piece the list takes: 2 Emarium Quill take 2 Pyrelite Quill */
+export function previousTierNeed(
+  state: CalculatorState,
+  previous: PreviousTierOf[],
+  itemId: number
+): number {
+  const need = previous
+    .filter((p) => p.itemId === itemId)
+    .reduce((sum, p) => sum + (state.targets[p.index]?.quantity ?? 0) * p.perUnit, 0)
+  return Math.ceil(need - 1e-9)
+}
+
+/** "Tier anterior": marked when "já tenho" covers what the list takes, partly when only some */
+export function previousTierMark(
+  state: CalculatorState,
+  previous: PreviousTierOf[],
+  itemId: number
+): boolean | 'indeterminate' {
+  const owned = state.owned[itemId] ?? 0
+  if (owned >= previousTierNeed(state, previous, itemId)) return true
+  return owned > 0 ? 'indeterminate' : false
+}
+
 export function setOwned(state: CalculatorState, itemId: number, value: string): CalculatorState {
   const owned = { ...state.owned }
   if (value.trim() === '') delete owned[itemId]
   else owned[itemId] = Number(value)
   return { ...state, owned }
 }
-

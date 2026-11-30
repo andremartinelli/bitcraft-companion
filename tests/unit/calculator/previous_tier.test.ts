@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import { plan, previousTierInput } from '@/services/calculator/production_planner'
 import { RecipeGraph, type GraphItem, type GraphRecipe } from '@/services/calculator/recipe_graph'
-import { emptyState, setOwned } from '@/services/calculator/state_params'
+import {
+  emptyState,
+  previousTierMark,
+  previousTierNeed,
+  setOwned,
+} from '@/services/calculator/state_params'
 
 const item = (id: number, name: string, tier: number, tag: string): GraphItem => ({
   id,
@@ -56,7 +61,10 @@ const graph = new RecipeGraph(
 
 describe('previous tier of a tool', () => {
   test('the input of the same kind, one tier below', () => {
-    expect(previousTierInput(graph, emptyState(), PYRELITE)).toBe(FERRALITH)
+    expect(previousTierInput(graph, emptyState(), PYRELITE)).toEqual({
+      itemId: FERRALITH,
+      perUnit: 1,
+    })
   })
 
   test('none when the item is not made here', () => {
@@ -75,5 +83,24 @@ describe('previous tier of a tool', () => {
       (c) => c.itemId === FERRALITH
     )!
     expect([after.fromOwned, after.missing, after.reason]).toEqual([1, 0, 'owned'])
+  })
+
+  test('marked, it covers what the list takes: 2 Pyrelite take 2 Ferralith', () => {
+    const state = { ...emptyState(), targets: [{ itemId: PYRELITE, quantity: 2 }] }
+    const previous = [{ index: 0, itemId: FERRALITH, perUnit: 1 }]
+    expect(previousTierNeed(state, previous, FERRALITH)).toBe(2)
+
+    expect(previousTierMark(state, previous, FERRALITH)).toBe(false)
+    expect(previousTierMark(setOwned(state, FERRALITH, '1'), previous, FERRALITH)).toBe(
+      'indeterminate'
+    )
+    const marked = setOwned(state, FERRALITH, '2')
+    expect(previousTierMark(marked, previous, FERRALITH)).toBe(true)
+    // Nothing of the previous tier left to make: only the Pyrelite step
+    expect(
+      plan(graph, marked)
+        .steps.filter((s) => !s.done)
+        .map((s) => s.itemId)
+    ).toEqual([PYRELITE])
   })
 })

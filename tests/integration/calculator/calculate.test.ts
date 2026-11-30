@@ -65,7 +65,7 @@ describe('calculation as the page shows it', () => {
     expect(panel.doneCount).toBe(0)
   })
 
-  test('an item a later round takes as it is: "guarde" where it is transformed, "Vai para" on its cards', async () => {
+  test('an item a later round takes as it is: "Faça só" where it is transformed, "Vai para" on its cards', async () => {
     const plank = await itemId('item', 1030)
     const stripped = await itemId('item', 1020)
     // 10 planks take 20 stripped wood (round 4); 5 more stay as they are, a target
@@ -82,9 +82,7 @@ describe('calculation as the page shows it', () => {
 
     const steps = panel.rounds.flatMap((r) => r.steps)
     const planks = steps.find((s) => s.itemId === plank)!
-    expect(planks.inputs[0].keepLabel).toBe(
-      'Transforme só 20 Rough Stripped Wood: guarde 5 para o alvo do plano'
-    )
+    expect(planks.keepLabel).toBe('Faça só 10 Rough Plank')
     const strippedStep = steps.find((s) => s.itemId === stripped)!
     expect(strippedStep.uses).toEqual({
       total: '25',
@@ -93,10 +91,25 @@ describe('calculation as the page shows it', () => {
     expect(planks.inputs[0].uses).toEqual(strippedStep.uses)
     // One place only: nothing to say, nothing to keep
     const logs = steps.find((s) => s.item.name === 'Rough Wood Log')!
-    expect([logs.uses, steps.find((s) => s.itemId === stripped)!.inputs[0].keepLabel]).toEqual([
-      null,
-      null,
-    ])
+    expect([logs.uses, strippedStep.keepLabel]).toEqual([null, null])
+  })
+
+  test('with enough for every step, nothing to keep', async () => {
+    const plank = await itemId('item', 1030)
+    const stripped = await itemId('item', 1020)
+    const state = {
+      ...emptyState(),
+      targets: [
+        { itemId: plank, quantity: 10 },
+        { itemId: stripped, quantity: 5 },
+      ],
+    }
+    const planksOf = async (owned: number) =>
+      (await calculate({ ...state, owned: { [stripped]: owned } }, charactersOnly([]))).rounds
+        .flatMap((r) => r.steps)
+        .find((s) => s.itemId === plank)!.keepLabel
+    // 20 for the planks + 5 kept: 24 is short, 25 covers both
+    expect([await planksOf(24), await planksOf(25)]).toEqual(['Faça só 10 Rough Plank', null])
   })
 
   test('raw choices and owned quantities change the result', async () => {

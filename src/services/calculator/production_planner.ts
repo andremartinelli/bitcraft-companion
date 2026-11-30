@@ -148,14 +148,15 @@ export function defaultProducer(graph: RecipeGraph, itemId: number): Producer | 
 /**
  * The previous tier that the recipe for an item takes, when it takes one: an
  * Elenvar Hammer (T4) takes an Emarium Hammer (T3), and so do clothing,
- * armor and weapons. Players usually have it already, equipped. Null when
- * the item is not made, or its recipe takes no previous tier.
+ * armor and weapons. Players usually have it already, equipped. `perUnit`:
+ * how many of it one item takes. Null when the item is not made, or its
+ * recipe takes no previous tier.
  */
 export function previousTierInput(
   graph: RecipeGraph,
   state: CalculatorState,
   itemId: number
-): number | null {
+): { itemId: number; perUnit: number } | null {
   const item = graph.items.get(itemId)
   const choice = state.choices[itemId]
   if (!item?.tag || choice === 'raw') return null
@@ -166,7 +167,9 @@ export function previousTierInput(
     const other = graph.items.get(input.itemId)
     return other?.tag === item.tag && other.tier === item.tier - 1
   })
-  return input?.itemId ?? null
+  return input && producer
+    ? { itemId: input.itemId, perUnit: input.quantity / producer.yield }
+    : null
 }
 
 export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
