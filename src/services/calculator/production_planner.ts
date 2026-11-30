@@ -17,7 +17,15 @@ export interface CalculatorState {
   owned: Record<number, number>
 }
 
-export type NodeReason = 'raw' | 'gathered' | 'no_recipe' | 'owned' | 'cycle' | 'depth'
+export type NodeReason =
+  | 'raw'
+  | 'gathered'
+  | 'no_recipe'
+  | 'owned'
+  | 'cycle'
+  | 'depth'
+  /** A seed the harvest gives back: planted, never made nor gathered (RecipeGraph.replantedSeed) */
+  | 'replanted'
 
 export interface PlanNode {
   itemId: number
@@ -124,11 +132,19 @@ export function producersOf(graph: RecipeGraph, itemId: number): Producer[] {
  * (recipe_preferences), fixed output before random, lowest skill level, a
  * Well, lowest id.
  */
-export function defaultProducer(graph: RecipeGraph, itemId: number): Producer | undefined {
+export function defaultProducer(
+  graph: RecipeGraph,
+  itemId: number,
+  /** Recipes to leave out: the first seeds of a farm come from somewhere else than its harvest */
+  skip?: (recipe: GraphRecipe) => boolean
+): Producer | undefined {
   const takesLostAnimal = (recipe: GraphRecipe) =>
     recipe.inputs.some((input) => graph.isLostAnimal(input.itemId))
   return producersOf(graph, itemId)
-    .filter((p) => !NOT_BY_DEFAULT.has(graph.recipes.get(p.recipeId)!.verb))
+    .filter((p) => {
+      const recipe = graph.recipes.get(p.recipeId)!
+      return !NOT_BY_DEFAULT.has(recipe.verb) && !skip?.(recipe)
+    })
     .sort((a, b) => {
       const ra = graph.recipes.get(a.recipeId)!
       const rb = graph.recipes.get(b.recipeId)!
@@ -301,7 +317,8 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     needed: number,
     path: Set<number>,
     approximate: boolean,
-    parentId: number | null
+    parentId: number | null,
+    replanted = false
   ): PlanNode => {
     const available = pool.get(itemId) ?? 0
     const fromOwned = Math.min(available, needed)
@@ -335,6 +352,11 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
       return node
     }
 
+    // A seed the harvest gives back: only its planting line shows it (unless a recipe was chosen for it)
+    if (replanted && state.choices[itemId] === undefined) {
+      node.reason = missing <= EPSILON ? 'owned' : 'replanted'
+      return node
+    }
     if (missing <= EPSILON) {
       node.reason = 'owned'
       // What they have still shows, complete: a raw material in "Coletar",
@@ -362,7 +384,15 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
       ]
     }
 
-    const { producer } = picked
+    // Its seeds are made above, from its harvest (Basic Wispweave Seeds for a
+    // Chemical Catalyst): they don't come back, so without a choice it grows
+    // from another planting (3 Wild Fiberplant Seeds), as before 2026-11-30
+    let { producer } = picked
+    const looped = graph.replantedSeed(producer.recipeId, itemId)?.itemId
+    if (looped !== undefined && path.has(looped) && state.choices[itemId] === undefined) {
+      const takesSeed = (r: GraphRecipe) => r.inputs.some((i) => i.itemId === looped)
+      producer = defaultProducer(graph, itemId, takesSeed) ?? producer
+    }
     const recipe = graph.recipes.get(producer.recipeId)!
     const childApproximate = approximate || !producer.deterministic
     node.recipeId = recipe.id
@@ -375,8 +405,17 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     effort.set(skill, (effort.get(skill) ?? 0) + recipe.actionsRequired * node.crafts)
 
     const childPath = new Set(path).add(itemId)
+    const seed = graph.replantedSeed(recipe.id, itemId)?.itemId
+    // Replanted unless the seed is made above (then it loops: a chosen recipe shows the cycle)
     node.children = recipe.inputs.map((input) =>
-      expand(input.itemId, input.quantity * node.crafts, childPath, childApproximate, itemId)
+      expand(
+        input.itemId,
+        input.quantity * node.crafts,
+        childPath,
+        childApproximate,
+        itemId,
+        input.itemId === seed && !path.has(input.itemId)
+      )
     )
     addStep(node)
     return node

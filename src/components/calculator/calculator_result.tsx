@@ -27,6 +27,7 @@ import {
   haveTone,
   isOtherProfession,
   mineFirst,
+  PLANT_VERB,
   type OtherStepsMode,
   type StepsSetting,
 } from '@/services/calculator/steps_view'
@@ -154,18 +155,21 @@ const TipTitle = ({ children }: { children: ReactNode }) => (
 /**
  * A card's tooltip, on hover or focus: where the item goes, when more than one
  * step takes it ("Vai para"), and where they keep it: each owner (a character
- * or a claim) and each of its places, a chest by its name
+ * or a claim) and each of its places, a chest by its name. A seed the harvest
+ * gives back also says so, and how to get the first ones ("Semente").
  */
 function CardTip({
   holders,
   uses,
+  seedLines,
   children,
 }: {
   holders: Holder[]
   uses: Uses
+  seedLines?: string[] | null
   children: ReactNode
 }) {
-  if (!holders.length && !uses) return children
+  if (!holders.length && !uses && !seedLines) return children
   return (
     <Tooltip.Root openDelay={150} closeDelay={50} lazyMount unmountOnExit>
       <Tooltip.Trigger asChild>
@@ -178,6 +182,14 @@ function CardTip({
               <Tooltip.ArrowTip />
             </Tooltip.Arrow>
             <Stack gap="2" py="0.5">
+              {seedLines && (
+                <Box>
+                  <TipTitle>Semente</TipTitle>
+                  {seedLines.map((line) => (
+                    <Text key={line}>{line}</Text>
+                  ))}
+                </Box>
+              )}
               {uses && (
                 <Box>
                   <TipTitle>Vai para · {uses.total}</TipTitle>
@@ -229,7 +241,7 @@ function Flow({
       {inputs.map((input, index) => (
         <Fragment key={`${input.item.id}:${index}`}>
           {index > 0 && <Muted>+</Muted>}
-          <CardTip holders={input.holders} uses={input.uses}>
+          <CardTip holders={input.holders} uses={input.uses} seedLines={input.seedLines}>
             <StepChip
               item={input.item}
               have={input.have}
@@ -568,9 +580,6 @@ function useStoredChoice<T extends string>(key: string, fallback: T, values: rea
 /** "3 itens · 1 completo" */
 const countOf = (total: number, done: number) =>
   `${total} ${total === 1 ? 'item' : 'itens'}${done ? ` · ${done} ${done === 1 ? 'completo' : 'completos'}` : ''}`
-
-/** The verb of planting recipes (Farming): their own "Plantar" box */
-const PLANT_VERB = 'Grow'
 
 const DONE_MODES = ['show', 'collapse', 'hide'] as const
 const VIEWS = ['round', 'profession'] as const

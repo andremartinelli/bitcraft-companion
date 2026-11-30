@@ -98,6 +98,7 @@ const REASONS: Record<NodeReason, string> = {
   no_recipe: 'sem receita: coleta, drop ou loja',
   cycle: 'ciclo: tratado como matéria-prima',
   depth: 'cadeia longa demais: parou aqui',
+  replanted: 'volta na colheita',
 }
 
 const unknownItem = (id: number): GraphItem => ({
@@ -288,18 +289,45 @@ export function present(
   const gathered = materials.filter((m) => !m.otherSource)
   const otherRows = materials.filter((m) => m.otherSource)
 
+  /** "5 Simple Wispweave Seeds + 2 Infused Fertilizer" */
+  const inputsLabelOf = (recipe: GraphRecipe) =>
+    recipe.inputs
+      .map((i) => `${numberFormat.format(i.quantity)} ${item(i.itemId).name}`)
+      .join(' + ') || 'nada'
+
+  /**
+   * A replanted seed's tooltip (decided 2026-11-30): what each plant gives
+   * back, and how to get the first ones: a recipe for the seed that is not
+   * the harvest (Upgrade), else a planting without it (wild seeds, T1).
+   */
+  const seedLines = (seedId: number, plantId: number, perPlant: number) => {
+    const takes = (other: number) => (r: GraphRecipe) => r.inputs.some((i) => i.itemId === other)
+    const start =
+      defaultProducer(graph, seedId, takes(plantId)) ??
+      defaultProducer(graph, plantId, takes(seedId))
+    const recipe = start && graph.recipes.get(start.recipeId)
+    return [
+      `Volta na colheita: cada ${item(plantId).name} dá ≈ ${numberFormat.format(perPlant)}`,
+      ...(recipe ? [`Sem nenhuma: ${recipe.name} (${inputsLabelOf(recipe)})`] : []),
+    ]
+  }
+
   /**
    * What all the crafts of a step (or a building) take, and all they have of
    * it ("900/600 Rough Plank"): an item two steps take shows the same stock in both
    */
-  const inputsOf = (recipe: GraphRecipe | undefined, times: number) =>
-    (recipe?.inputs ?? []).map((i) => ({
+  const inputsOf = (recipe: GraphRecipe | undefined, times: number, outputId?: number) => {
+    const seed = recipe && outputId !== undefined ? graph.replantedSeed(recipe.id, outputId) : null
+    return (recipe?.inputs ?? []).map((i) => ({
       item: item(i.itemId),
       need: i.quantity * times,
       have: haveOf(i.itemId),
       holders: whoHas(i.itemId),
       uses: usesOf(i.itemId),
+      /** A seed the harvest gives back: where it comes from, in its tooltip */
+      seedLines: seed?.itemId === i.itemId ? seedLines(i.itemId, outputId!, seed.perPlant) : null,
     }))
+  }
 
   /**
    * "Trocar receita": every recipe that makes the item, the default one first,
@@ -326,10 +354,7 @@ export function present(
             id: recipe.id,
             name: recipe.name,
             /** "1 Basic Embergrain Plant" */
-            inputsLabel:
-              recipe.inputs
-                .map((i) => `${numberFormat.format(i.quantity)} ${item(i.itemId).name}`)
-                .join(' + ') || 'nada',
+            inputsLabel: inputsLabelOf(recipe),
             /** "rende 3": per craft */
             yieldLabel: `rende ${approx}${numberFormat.format(producer.yield)}`,
             /** "Farming Station T1 · Nv 3 · 100 ações" */
@@ -362,7 +387,7 @@ export function present(
       // A done step has nothing left to make: not "ready", complete
       ready: !s.done && s.readyCrafts >= s.crafts - EPSILON,
       /** What the crafts take ("≈" when the output is random) */
-      inputs: inputsOf(recipe, s.crafts),
+      inputs: inputsOf(recipe, s.crafts, s.itemId),
       /** "Faça só 10 Rough Plank": a later step needs an input they are short of */
       keepLabel:
         !s.done && tight(recipe, s.crafts, s.round + 1)

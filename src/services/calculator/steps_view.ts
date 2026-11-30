@@ -26,6 +26,9 @@ export const isOtherProfession = (skill: string | null, mine: string[], all: str
 /** The gathering professions: first in the view by profession (decided 2026-11-27) */
 export const GATHERING_PROFESSIONS = ['Fishing', 'Foraging', 'Hunting', 'Mining', 'Forestry']
 
+/** The verb of planting recipes (Farming): their own "Plantar" box */
+export const PLANT_VERB = 'Grow'
+
 /**
  * The account's professions first, then the others, keeping the order within
  * each. `gatheringFirst`: within each, the gathering professions first
