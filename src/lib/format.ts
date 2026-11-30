@@ -21,6 +21,11 @@ const dateFormat = new Intl.DateTimeFormat('pt-BR', {
   month: '2-digit',
   year: 'numeric',
 })
+const timeFormat = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+})
 const relativeFormat = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' })
 
 /** Rarity in Portuguese; Common shows nothing, since almost everything is common */
@@ -39,6 +44,15 @@ export function formatPercent(value: number) {
 /** "21/11/2026", in São Paulo's time */
 export function formatDate(value: Date | null | undefined) {
   return value ? dateFormat.format(value) : ''
+}
+
+/**
+ * "21/11/2026 às 22:30", in São Paulo's time. Joined by hand: ICU versions
+ * disagree on the date-time separator, and the server (Node) and the browser
+ * must draw the same text.
+ */
+export function formatDateTime(value: Date | null | undefined) {
+  return value ? `${dateFormat.format(value)} às ${timeFormat.format(value)}` : ''
 }
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [

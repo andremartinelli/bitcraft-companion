@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { formatAgo, formatDate, formatNumber, formatPercent, rarityLabel } from '@/lib/format'
+import {
+  formatAgo,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  formatPercent,
+  rarityLabel,
+} from '@/lib/format'
 
 describe('format', () => {
   test('numbers and percentages in pt-BR', () => {
@@ -12,6 +19,8 @@ describe('format', () => {
     // 01:30 UTC on the 22nd is still the 21st in São Paulo
     expect(formatDate(new Date('2026-11-22T01:30:00Z'))).toBe('21/11/2026')
     expect(formatDate(null)).toBe('')
+    expect(formatDateTime(new Date('2026-11-22T01:30:00Z'))).toBe('21/11/2026 às 22:30')
+    expect(formatDateTime(null)).toBe('')
   })
 
   test('how long ago, in Portuguese', () => {

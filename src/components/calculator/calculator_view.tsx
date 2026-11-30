@@ -19,7 +19,7 @@ import { ItemPicker } from '@/components/calculator/item_picker'
 import { addItemList } from '@/services/calculator/item_list'
 import { ItemChip, StaticChip } from '@/components/items/item_chip'
 import { CommitInput } from '@/components/ui/commit_input'
-import { formatAgo } from '@/lib/format'
+import { TimeAgo } from '@/components/ui/time_ago'
 import type { CalculatorState } from '@/services/calculator/production_planner'
 import type { CalculatorPanel } from '@/services/calculator/presenter'
 import type { OtherStepsMode, StepsSetting } from '@/services/calculator/steps_view'
@@ -268,8 +268,7 @@ export function CalculatorView({
       <Flex gap="3" align="center" wrap="wrap" mb="4" minH="8">
         {panel.inventory.available && (
           <Text textStyle="sm" color="fg.muted">
-            Inventário sincronizado{' '}
-            {formatAgo(panel.inventory.syncedAt ? new Date(panel.inventory.syncedAt) : null)} · o
+            Inventário sincronizado <TimeAgo value={panel.inventory.syncedAt} /> · o
             &quot;já tenho&quot; digitado tem prioridade
           </Text>
         )}
