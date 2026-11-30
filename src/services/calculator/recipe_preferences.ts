@@ -1,5 +1,5 @@
 import { RARITIES, type GraphRecipe, type RecipeGraph } from '@/services/calculator/recipe_graph'
-import { GATHERING_PROFESSIONS } from '@/services/calculator/steps_view'
+import { GATHERING_PROFESSIONS, PLANT_VERB } from '@/services/calculator/steps_view'
 
 /**
  * How players normally make an item, when the game data says nothing about it
@@ -44,6 +44,15 @@ export function recipePenalty(graph: RecipeGraph, itemId: number, recipe: GraphR
   }
   // Amber resin from splitting the trunk, not the bark
   if (recipe.name.includes('Tree Bark Output')) penalty += 5
+  // A plant grows from its own seeds, which its harvest gives back, not from
+  // 5 plants of the tier below or 3 wild seeds (decided 2026-11-30)
+  if (
+    recipe.verb === PLANT_VERB &&
+    !graph.replantedSeed(recipe.id, itemId) &&
+    graph.producers.get(itemId)?.some((p) => graph.replantedSeed(p.recipeId, itemId))
+  ) {
+    penalty += 5
+  }
   const standard = item && STANDARD_INPUT[item.name]
   if (standard && !inputs.some((input) => input?.name === standard)) penalty += 5
   return penalty

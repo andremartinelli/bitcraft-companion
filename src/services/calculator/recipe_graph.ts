@@ -2,6 +2,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import type { Prisma } from '@/generated/prisma/client.ts'
 import { db } from '@/lib/db'
 import { latestFinishedImport } from '@/models/game_data_import'
+import { PLANT_VERB } from '@/services/calculator/steps_view'
 
 export interface GraphItem {
   id: number
@@ -95,6 +96,32 @@ export class RecipeGraph {
   isLostAnimal(itemId: number) {
     const item = this.items.get(itemId)
     return item?.tag === 'Animal' && !this.gatherers.has(itemId) && !this.producers.has(itemId)
+  }
+
+  /**
+   * The seed a planting takes that the plant's harvest gives back, more of it
+   * than was planted (decided 2026-11-30): an Infused Wispweave Plant, husked,
+   * gives ≈ 1.6 Infused Wispweave Seeds for the 1 it took. A farm keeps its
+   * seeds, so a plan doesn't make them. `perPlant`: what one plant gives back.
+   */
+  replantedSeed(recipeId: number, plantId: number): { itemId: number; perPlant: number } | null {
+    const recipe = this.recipes.get(recipeId)
+    const grows = this.producers.get(plantId)?.find((p) => p.recipeId === recipeId)
+    if (recipe?.verb !== PLANT_VERB || !grows) return null
+    for (const input of recipe.inputs) {
+      // The harvest turns the plant into its seeds; another planting is no harvest
+      const perPlant = Math.max(
+        0,
+        ...(this.producers.get(input.itemId) ?? []).map((harvest) => {
+          const other = this.recipes.get(harvest.recipeId)
+          const takes =
+            other?.verb !== PLANT_VERB && other?.inputs.find((i) => i.itemId === plantId)
+          return takes ? harvest.yield / takes.quantity : 0
+        })
+      )
+      if (perPlant * grows.yield > input.quantity) return { itemId: input.itemId, perPlant }
+    }
+    return null
   }
 }
 
