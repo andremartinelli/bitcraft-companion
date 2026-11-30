@@ -26,6 +26,8 @@ import type { OtherStepsMode, StepsSetting } from '@/services/calculator/steps_v
 import {
   addBuilding,
   addTarget,
+  previousTierMark,
+  previousTierNeed,
   removeBuilding,
   removeTarget,
   setBuildingQuantity,
@@ -83,13 +85,22 @@ export function CalculatorView({
   const change = (next: CalculatorState) => {
     if (next !== state) onChange(next)
   }
-  // "Já tenho" = 1 on the previous tier: the one they keep equipped
+  const previousOf = panel.targets.flatMap((t) =>
+    t.previousTier
+      ? [{ index: t.index, itemId: t.previousTier.item.id, perUnit: t.previousTier.perUnit }]
+      : []
+  )
+  // Marked: "já tenho" is all of the previous tier the list takes (2 Emarium Quill: 2 Pyrelite Quill)
   const markPrevious = (s: CalculatorState, itemId: number, checked: boolean) =>
-    setOwned(s, itemId, checked ? '1' : '')
+    setOwned(s, itemId, checked ? String(previousTierNeed(s, previousOf, itemId)) : '')
+  const previousMark = (itemId: number) => previousTierMark(state, previousOf, itemId)
   const previousTiers = panel.targets.flatMap((t) => (t.previousTier ? [t.previousTier] : []))
-  const ownedPrevious = previousTiers.filter((p) => p.owned).length
-  const allPrevious =
-    ownedPrevious === 0 ? false : ownedPrevious === previousTiers.length ? true : 'indeterminate'
+  const marks = previousTiers.map((p) => previousMark(p.item.id))
+  const allPrevious = marks.every((m) => m === true)
+    ? true
+    : marks.every((m) => m === false)
+      ? false
+      : 'indeterminate'
 
   return (
     <Box>
@@ -159,7 +170,7 @@ export function CalculatorView({
                       {target.previousTier && (
                         <Checkbox.Root
                           size="sm"
-                          checked={target.previousTier.owned}
+                          checked={previousMark(target.previousTier.item.id)}
                           onCheckedChange={({ checked }) =>
                             change(
                               markPrevious(state, target.previousTier!.item.id, checked === true)
@@ -186,8 +197,15 @@ export function CalculatorView({
                       aria-label={`Quantidade de ${target.item.name}`}
                       onCommit={(value) => {
                         const quantity = quantityOf(value)
-                        if (quantity !== null)
-                          change(setTargetQuantity(state, target.index, quantity))
+                        if (quantity === null) return
+                        const next = setTargetQuantity(state, target.index, quantity)
+                        const previous = target.previousTier?.item.id
+                        // A marked previous tier follows the quantity
+                        change(
+                          previous !== undefined && previousMark(previous) === true
+                            ? markPrevious(next, previous, true)
+                            : next
+                        )
                       }}
                     />
                   </Table.Cell>
