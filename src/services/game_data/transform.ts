@@ -42,6 +42,7 @@ export interface ItemRow {
 export interface ItemListRow {
   gameId: number
   name: string
+  /** probability: the chance of this possibility, from 0 to 1 (see toItemListRows) */
   possibilities: { probability: number; items: StackRow[] }[]
 }
 
@@ -369,18 +370,27 @@ export function toHuntingRows(enemies: RawRow[]): ExtractionRecipeRow[] {
     .filter((row) => row.outputs.length > 0)
 }
 
+/**
+ * The game's probabilities are weights: it rolls between 0 and their sum
+ * (ItemListDesc::roll in BitCraftPublic), so 299 and 1 are 299/300 and 1/300,
+ * and a lone 0.9 always comes out. Stored as chances, every reader can trust them.
+ */
 export function toItemListRows(lists: RawRow[]): ItemListRow[] {
-  return lists.map((raw) => ({
-    gameId: raw.id,
-    name: raw.name,
-    possibilities: raw.possibilities.map((possibility: RawRow) => ({
-      probability: possibility.probability,
-      items: possibility.items.map((stack: RawStack) => ({
-        key: stackKey(stack),
-        quantity: stack.quantity,
+  return lists.map((raw) => {
+    const sum = raw.possibilities.reduce((total: number, p: RawRow) => total + p.probability, 0)
+    return {
+      gameId: raw.id,
+      name: raw.name,
+      possibilities: raw.possibilities.map((possibility: RawRow) => ({
+        // shortcut: all weights 0 stay 0 (the game takes the first one); no such list in the data
+        probability: sum > 0 ? possibility.probability / sum : 0,
+        items: possibility.items.map((stack: RawStack) => ({
+          key: stackKey(stack),
+          quantity: stack.quantity,
+        })),
       })),
-    })),
-  }))
+    }
+  })
 }
 
 /**
