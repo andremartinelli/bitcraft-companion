@@ -144,7 +144,7 @@ The project follows Rails conventions. When in doubt, do what Rails would do.
 
 Details that already cost time:
 
-- **Chakra on the App Router:** Emotion's styles go to the `<head>` through `EmotionRegistry` (`src/components/ui/emotion_registry.tsx`); without it, hydration fails. The light and dark theme is a class on `<html>` set by a `beforeInteractive` script (`src/components/ui/color_mode.ts`), without `next-themes`.
+- **Chakra on the App Router:** Emotion's styles go to the `<head>` through `EmotionRegistry` (`src/components/ui/emotion_registry.tsx`); without it, hydration fails. The light and dark theme is a class on `<html>` set by a `beforeInteractive` script (`src/components/ui/color_mode.ts`), without `next-themes`. Light by default, whatever the system's theme, until the person picks dark with the button (decided 2026-12-03).
 - **The Prisma client is generated** in `src/generated/prisma` (outside git) and imported from `@/generated/prisma/client.ts`. Use `db` from `src/lib/db.ts`, which only connects on first use.
 - **Dates:** Vercel runs in UTC. Format with `src/lib/format.ts`, which uses the `America/Sao_Paulo` time zone.
 - **Item icons:** the name comes from the game data (`items.icon_asset_name`) and the image from BitJita; only `src/lib/item_icon.ts` knows the address. Some icons do not exist there: `ItemIcon` hides them, including those that fail before hydration.
