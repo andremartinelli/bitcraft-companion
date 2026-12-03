@@ -5,6 +5,7 @@ import { updatePlan } from '@/app/(app)/plans/actions'
 import { CalculatorView, type CalculatorViewProps } from '@/components/calculator/calculator_view'
 import type { CalculatorState } from '@/services/calculator/production_planner'
 import type { CalculatorPanel } from '@/services/calculator/presenter'
+import type { RungView } from '@/services/rarity/rung_view'
 import type { OtherStepsMode, StepsSetting } from '@/services/calculator/steps_view'
 
 interface PlanCalculatorProps {
@@ -16,6 +17,7 @@ interface PlanCalculatorProps {
   pickerActions?: CalculatorViewProps['pickerActions']
   stepsSetting: StepsSetting
   saveOtherSteps: (mode: OtherStepsMode) => Promise<void>
+  byRung?: RungView
 }
 
 /**
@@ -31,6 +33,7 @@ export function PlanCalculator({
   pickerActions,
   stepsSetting,
   saveOtherSteps,
+  byRung,
 }: PlanCalculatorProps) {
   const [pending, startTransition] = useTransition()
   const [latest, setLatest] = useOptimistic(state)
@@ -51,6 +54,7 @@ export function PlanCalculator({
       pickerActions={pickerActions}
       stepsSetting={stepsSetting}
       saveOtherSteps={saveOtherSteps}
+      byRung={byRung}
       onChange={(next) =>
         startTransition(async () => {
           setLatest(next)

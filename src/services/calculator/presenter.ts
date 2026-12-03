@@ -59,6 +59,67 @@ function byProfession<T>(list: T[], nameOf: (entry: T) => string) {
     }))
 }
 
+/** "6 itens · 2 prontos · 3 completos": what a folded round or profession still says */
+export const countLabel = (list: { ready: boolean; done: boolean }[]) => {
+  const ready = list.filter((s) => s.ready).length
+  const done = list.filter((s) => s.done).length
+  return [
+    `${list.length} ${list.length === 1 ? 'item' : 'itens'}`,
+    ready ? `${ready} ${ready === 1 ? 'pronto' : 'prontos'}` : null,
+    done ? `${done} ${done === 1 ? 'completo' : 'completos'}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/**
+ * The crafts by round, in the steps' order; round 1 of the page is gathering, so the
+ * crafts start at round 2 (`round + 1`). `roundOf` lets a view renumber them.
+ */
+export function groupRounds<
+  S extends {
+    round: number
+    done: boolean
+    ready: boolean
+    recipe: { skillName: string | null } | null
+  },
+>(steps: S[], roundOf: (s: S) => number = (s) => s.round + 1) {
+  const rounds: {
+    round: number
+    steps: S[]
+    countLabel: string
+    /** Everything in it is done: "Concluídos" collapses or hides it */
+    complete: boolean
+    /** The round's steps by the profession that makes them */
+    professions: {
+      name: string
+      key: string
+      skill: string | null
+      entries: S[]
+      countLabel: string
+      complete: boolean
+    }[]
+  }[] = []
+  for (const s of steps) {
+    const round = roundOf(s)
+    const last = rounds.at(-1)
+    if (last?.round === round) last.steps.push(s)
+    else rounds.push({ round, steps: [s], countLabel: '', complete: false, professions: [] })
+  }
+  for (const group of rounds) {
+    group.countLabel = countLabel(group.steps)
+    group.complete = group.steps.every((s) => s.done)
+    group.professions = byProfession(group.steps, (s) =>
+      professionName(s.recipe?.skillName, NO_SKILL)
+    ).map((profession) => ({
+      ...profession,
+      countLabel: countLabel(profession.entries),
+      complete: profession.entries.every((s) => s.done),
+    }))
+  }
+  return rounds
+}
+
 /** "Outras fontes: loja, drop ou criatura" → "outras-fontes-loja-drop-ou-criatura", for storage keys */
 const slug = (text: string) =>
   text
@@ -594,52 +655,7 @@ export function present(
   // Round 1 of the page is gathering ("Coletar"): the crafts start at round 2
   const steps = result.steps.map(step)
   type PresentedStep = (typeof steps)[number]
-  /** "6 itens · 2 prontos · 3 completos": what a folded round or profession still says */
-  const countLabel = (list: PresentedStep[]) => {
-    const ready = list.filter((s) => s.ready).length
-    const done = list.filter((s) => s.done).length
-    return [
-      `${list.length} ${list.length === 1 ? 'item' : 'itens'}`,
-      ready ? `${ready} ${ready === 1 ? 'pronto' : 'prontos'}` : null,
-      done ? `${done} ${done === 1 ? 'completo' : 'completos'}` : null,
-    ]
-      .filter(Boolean)
-      .join(' · ')
-  }
-
-  const rounds: {
-    round: number
-    steps: PresentedStep[]
-    countLabel: string
-    /** Everything in it is done: "Concluídos" collapses or hides it */
-    complete: boolean
-    /** The round's steps by the profession that makes them */
-    professions: {
-      name: string
-      key: string
-      skill: string | null
-      entries: PresentedStep[]
-      countLabel: string
-      complete: boolean
-    }[]
-  }[] = []
-  for (const s of steps) {
-    const round = s.round + 1
-    const last = rounds.at(-1)
-    if (last?.round === round) last.steps.push(s)
-    else rounds.push({ round, steps: [s], countLabel: '', complete: false, professions: [] })
-  }
-  for (const group of rounds) {
-    group.countLabel = countLabel(group.steps)
-    group.complete = group.steps.every((s) => s.done)
-    group.professions = byProfession(group.steps, (s) =>
-      professionName(s.recipe?.skillName, NO_SKILL)
-    ).map((profession) => ({
-      ...profession,
-      countLabel: countLabel(profession.entries),
-      complete: profession.entries.every((s) => s.done),
-    }))
-  }
+  const rounds = groupRounds(steps)
 
   const materialGroupsOf = () =>
     byProfession(gathered, (m) => professionName(graph.gatherers.get(m.itemId), OTHER_SOURCES))
