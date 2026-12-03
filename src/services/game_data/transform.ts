@@ -506,12 +506,22 @@ export function toCraftingRecipeRows(recipes: RawRow[], names: Map<ItemKey, stri
     })
 }
 
+/**
+ * The one exception: the Farming Field (building 1031) requires the knowledge
+ * too, yet players build it, for the Tropical Rice seedlings ("fields only make
+ * rice seedlings now", lavendell.town/guides/content/farming.md, read
+ * 2026-12-03). Its other kinds (rows, Large, Ancient...) stay out.
+ */
+const FARMING_FIELD_BUILDING_ID = 1031
+
 export function toConstructionRecipeRows(
   recipes: RawRow[],
   buildingNames: Map<number, string>
 ): RecipeRow[] {
   return recipes
-    .filter((raw) => !isDeveloperRecipe(raw))
+    .filter(
+      (raw) => !isDeveloperRecipe(raw) || raw.building_description_id === FARMING_FIELD_BUILDING_ID
+    )
     .map((raw) => {
       const stacks = [
         ...(raw.consumed_item_stacks ?? []),

@@ -71,6 +71,8 @@ describe('game data transform', () => {
       [
         { ...building, id: 1, ...cheat },
         { ...building, id: 2 },
+        // The Farming Field: players build it for the rice seedlings
+        { ...building, id: 3, ...cheat, building_description_id: 1031 },
       ],
       new Map()
     )
@@ -79,7 +81,7 @@ describe('game data transform', () => {
       { ...offer, id: 2 },
     ])
     expect([buildings.map((row) => row.gameId), offers.map((row) => row.gameId)]).toEqual([
-      [2],
+      [2, 3],
       [2],
     ])
   })
