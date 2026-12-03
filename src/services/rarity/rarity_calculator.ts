@@ -97,12 +97,14 @@ async function materialsOf(
  * What each strategy is clearly better at (decided 2026-12-03 with the owner),
  * at the chosen chance: "Menos matéria-prima" (raw material units, Hex Coin
  * left out), "Menos Hex Coin" (to buy what is missing plus what the recipes
- * ask for) and "Menos esforço nos crafts" (Crafts, Recrafts and Scraps). Each
+ * ask for), "Menos esforço nos crafts" (Crafts, Recrafts and Scraps) and
+ * "Menos crafts no T<n>" (crafts at the target's tier). Each
  * goes to the one at least 10% below the other (clearWinner).
  */
 function badgesOf(
   strategies: (StrategyReport & { materials: Awaited<ReturnType<typeof materialsOf>> })[],
-  hexCoinId: number | null
+  hexCoinId: number | null,
+  topTier: number
 ) {
   const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
   const measures: [string, (s: (typeof strategies)[number]) => number][] = [
@@ -123,6 +125,8 @@ function badgesOf(
         return sum(last.crafts) + sum(last.recrafts) + sum(last.scraps)
       },
     ],
+    // The top tier's crafts take its scarcest materials and highest skill level
+    [`Menos crafts no T${topTier}`, (s) => s.batches.at(-1)!.crafts.at(-1)!],
   ]
   const badges = strategies.map((): string[] => [])
   for (const [label, measure] of measures) {
@@ -144,7 +148,7 @@ export async function rarityPage(userId: number, itemId: number, target: number,
       return { ...report, materials: await materialsOf(ladder, report, userId, scope) }
     })
   )
-  const badges = badgesOf(strategies, (await getRecipeGraph()).hexCoinId)
+  const badges = badgesOf(strategies, (await getRecipeGraph()).hexCoinId, ladder.tiers.at(-1)!.tier)
   return {
     ladder,
     target,

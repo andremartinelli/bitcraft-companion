@@ -45,6 +45,8 @@ describe('rarity calculator', () => {
     const units = page.strategies.map((s) => s.materials.reduce((sum, m) => sum + m.needed, 0))
     const fewer = page.strategies.find((s) => s.badges.includes('Menos matéria-prima'))
     if (fewer) expect(fewer).toBe(page.strategies[units.indexOf(Math.min(...units))])
+    // Step by step makes far fewer Sturdy (T3) crafts
+    expect(page.strategies[1].badges).toContain('Menos crafts no T3')
   })
 
   test('creates the plan with batch 1 and its goal, then adds the next batch', async () => {
