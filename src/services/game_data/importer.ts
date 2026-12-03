@@ -115,8 +115,9 @@ export default class GameDataImporter {
       tables.buildings.map((b: RawRow) => [b.id, b.name])
     )
     const listRows = toItemListRows(tables.lists)
+    const plantingRows = toPlantingRows(tables.placements, tables.interactions, tables.growths)
     const recipeRows = [
-      ...toCraftingRecipeRows(tables.crafting, names),
+      ...toCraftingRecipeRows(tables.crafting, names, plantingRows),
       ...toConstructionRecipeRows(tables.construction, buildingNames),
     ]
     const claimTechRows = toClaimTechRows(tables.claimTechs)
@@ -127,7 +128,6 @@ export default class GameDataImporter {
     const travelerTaskRows = toTravelerTaskRows(tables.travelerTasks, tables.npcs)
     const taskTierUnlockRows = toTaskTierUnlockRows(tables.questChains, tables.items)
     const travelerTradeRows = toTravelerTradeRows(tables.trades)
-    const plantingRows = toPlantingRows(tables.placements, tables.interactions, tables.growths)
 
     return this.client.$transaction(
       async (tx) => {
@@ -186,25 +186,10 @@ export default class GameDataImporter {
         await markRemoved(tx, 'traveler_trades', stamp)
 
         this.onProgress('Grafo de receitas da calculadora')
-        // The plantings only go into the graph: no table of their own
-        const idOf = (stacks: StackRow[]) =>
-          stacks.flatMap((s) => {
-            const itemId = itemIds.get(s.key)
-            return itemId === undefined ? [] : [{ itemId, quantity: s.quantity }]
-          })
+        // The crops' growth only goes into the graph: no table of their own
         const plantings = plantingRows.flatMap((row) => {
-          const [seed] = idOf([row.seed])
-          return seed
-            ? [
-                {
-                  seedId: seed.itemId,
-                  seeds: seed.quantity,
-                  consumed: idOf(row.consumed),
-                  growMinutes: row.growMinutes,
-                  harvest: idOf(row.harvest),
-                },
-              ]
-            : []
+          const seedId = itemIds.get(row.seed.key)
+          return seedId === undefined ? [] : [{ seedId, growMinutes: row.growMinutes }]
         })
         const graph = buildRecipeGraph({ ...(await loadGraphRows(tx)), plantings })
         await tx.recipeGraphSnapshot.create({

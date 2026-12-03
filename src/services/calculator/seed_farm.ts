@@ -5,17 +5,14 @@
  */
 
 /**
- * A planting in the game: 5 seeds on Fertile Ground, 3 fertilizer of the
- * tier and 1 Water Bucket (the bucket comes back). The import reads each
- * crop's numbers from the game data (placeable_* tables, RecipeGraph.plantings);
- * these are the same numbers (2026-12-03), only for a snapshot made before.
- * The Grow recipes of the game data (1 seed + 1 fertilizer + 1 bucket) are
- * developer-only.
+ * A planting in the game: 5 seeds on Fertile Ground (with 3 fertilizer of the
+ * tier and 1 Water Bucket). The import reads each crop's planting from the
+ * game data (placeable_* tables) into its Grow recipe and its wait into
+ * RecipeGraph.plantings; these are the same numbers (2026-12-03).
  */
 export const SEEDS_PER_PLANTING = 5
-export const FERTILIZER_PER_PLANTING = 3
 
-/** Minutes a crop takes to grow once watered, by tier: the game data's, as above */
+/** Minutes a crop takes to grow once watered, by tier: for a snapshot made before the waits were read */
 export const growMinutes = (tier: number) => [5, 30, 60][tier - 1] ?? 120
 
 const EPSILON = 1e-9

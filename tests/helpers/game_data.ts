@@ -288,3 +288,70 @@ export function withSecondStrippedWoodRecipe(
   })
   return tables
 }
+
+/**
+ * Infused Wispweave as in the game data (2026-12-03), for the planting
+ * fixtures (placeable_*): the seeds, fertilizer, Water Bucket and Products
+ * (an item list: ≈ 1.6 seeds and ≈ 5 filament each), the retired "Grow {0}"
+ * (1 seed → 1 Plant, The Art of Cheating) and the Husk of the Plant.
+ */
+export function withInfusedWispweave(tables: Record<GameTable, RawRow[]> = fixtureTables()) {
+  const item = (id: number, name: string, tag: string, list = 0) => ({
+    id,
+    name,
+    description: '',
+    tier: 3,
+    tag,
+    rarity: 'Common',
+    icon_asset_name: '',
+    item_list_id: list,
+  })
+  const stack = (item_id: number, quantity: number) => ({
+    item_id,
+    quantity,
+    item_type: 'Item',
+    durability: 0,
+  })
+  const recipe = (id: number, name: string, inputs: RawRow[], output: RawRow, cheat: boolean) => ({
+    id,
+    name,
+    time_requirement: 1,
+    stamina_requirement: 1,
+    building_requirement: { building_type: cheat ? 34 : 33, tier: cheat ? 1 : 3 },
+    level_requirements: [{ skill_id: 11, level: cheat ? 1 : 30 }],
+    tool_requirements: [],
+    consumed_item_stacks: inputs,
+    crafted_item_stacks: [output],
+    actions_required: 1,
+    is_passive: false,
+    hide_without_required_knowledge: cheat,
+    required_knowledges: cheat ? [12345] : [],
+  })
+  tables.item_desc.push(
+    item(11007, 'Water Bucket', 'Water'),
+    item(3100001, 'Infused Fertilizer', 'Fertilizer'),
+    item(3100015, 'Infused Wispweave Seeds', 'Filament Seeds'),
+    item(3100016, 'Infused Wispweave Plant', 'Filament Plant'),
+    item(3100017, 'Sturdy Wispweave Filament', 'Filament'),
+    item(3220023, 'Infused Wispweave Products', 'Wispweave Output', 3100009)
+  )
+  tables.item_list_desc.push({
+    id: 3100009,
+    name: 'Infused Wispweave Plant Output',
+    possibilities: [3, 2, 1, 1, 1].map((seeds, i) => ({
+      probability: 0.2,
+      items: [stack(3100015, seeds), stack(3100017, 3 + i)],
+    })),
+  })
+  tables.crafting_recipe_desc.push(
+    recipe(
+      310017,
+      'Grow {0}',
+      [stack(3100015, 1), stack(3100001, 1), stack(11007, 1)],
+      stack(3100016, 1),
+      true
+    ),
+    recipe(310018, 'Husk into {0}', [stack(3100016, 1)], stack(3220023, 1), false)
+  )
+  return tables
+}

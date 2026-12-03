@@ -331,8 +331,8 @@ export function present(
 
   /**
    * "Vai para" in a card's tooltip (decided 2026-12-03): each route of the item
-   * to the plan's target or a building, "15 Basic Berry → 20 Basic Fertilizer →
-   * 20 Basic Embergrain Plant". Each place takes its share of what flows in, in
+   * to the plan's target or a building, "24 Basic Berry → 12 Basic Fertilizer →
+   * 100 Rough Wispweave Filament". Each place takes its share of what flows in, in
    * proportion to what it asks for; a share of the stock does too. The largest
    * MAX_ROUTES, then how many others. None for an item only kept as a target.
    */
@@ -448,18 +448,16 @@ export function present(
       .join(' + ') || 'nada'
 
   /**
-   * A replanted seed's tooltip (decided 2026-11-30): what each plant gives
-   * back, and how to get the first ones: a recipe for the seed that is not
-   * the harvest (Upgrade), else a planting without it (wild seeds, T1).
+   * A replanted seed's tooltip (decided 2026-11-30): what a planting gives
+   * back, and how to get the first ones: a recipe for the seed that is not a
+   * planting (Upgrade), else a planting of other seeds (wild seeds, T1).
    */
-  const seedLines = (seedId: number, plantId: number, perPlant: number) => {
-    const takes = (other: number) => (r: GraphRecipe) => r.inputs.some((i) => i.itemId === other)
+  const seedLines = (seedId: number, planted: number, multiplier: number) => {
     const start =
-      defaultProducer(graph, seedId, takes(plantId)) ??
-      defaultProducer(graph, plantId, takes(seedId))
+      defaultProducer(graph, seedId, (r) => r.verb === PLANT_VERB) ?? defaultProducer(graph, seedId)
     const recipe = start && graph.recipes.get(start.recipeId)
     return [
-      `Volta na colheita: cada ${item(plantId).name} dá ≈ ${numberFormat.format(perPlant)}`,
+      `Volta na colheita: cada plantio de ${numberFormat.format(planted)} dá ≈ ${numberFormat.format(planted * multiplier)}`,
       ...(recipe ? [`Sem nenhuma: ${recipe.name} (${inputsLabelOf(recipe)})`] : []),
     ]
   }
@@ -569,8 +567,8 @@ export function present(
    * What all the crafts of a step (or a building) take, and all they have of
    * it ("900/600 Rough Plank"): an item two steps take shows the same stock in both
    */
-  const inputsOf = (recipe: GraphRecipe | undefined, times: number, outputId?: number) => {
-    const seed = recipe && outputId !== undefined ? graph.replantedSeed(recipe.id, outputId) : null
+  const inputsOf = (recipe: GraphRecipe | undefined, times: number) => {
+    const seed = recipe ? graph.replantedSeed(recipe.id) : null
     return (recipe?.inputs ?? []).map((i) => ({
       item: item(i.itemId),
       need: i.quantity * times,
@@ -578,7 +576,8 @@ export function present(
       holders: whoHas(i.itemId),
       routes: routesOf(i.itemId),
       /** A seed the harvest gives back: where it comes from, in its tooltip */
-      seedLines: seed?.itemId === i.itemId ? seedLines(i.itemId, outputId!, seed.perPlant) : null,
+      seedLines:
+        seed?.itemId === i.itemId ? seedLines(i.itemId, i.quantity, seed.multiplier) : null,
     }))
   }
 
@@ -602,7 +601,7 @@ export function present(
           {
             id: recipe.id,
             name: recipe.name,
-            /** "1 Basic Embergrain Plant" */
+            /** "5 Basic Wispweave Seeds + 3 Basic Fertilizer + 1 Water Bucket" */
             inputsLabel: inputsLabelOf(recipe),
             /** "rende 3": per craft */
             yieldLabel: `rende ${approx}${numberFormat.format(producer.yield)}`,
@@ -636,7 +635,7 @@ export function present(
       // A done step has nothing left to make: not "ready", complete
       ready: !s.done && s.readyCrafts >= s.crafts - EPSILON,
       /** What the crafts take ("≈" when the output is random) */
-      inputs: inputsOf(recipe, s.crafts, s.itemId),
+      inputs: inputsOf(recipe, s.crafts),
       /** "Faça só 10 Rough Plank": a later step needs an input they are short of */
       keepLabel:
         !s.done && tight(recipe, s.crafts, s.round + 1)

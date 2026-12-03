@@ -4,7 +4,12 @@ import { deserializeGraph } from '@/services/calculator/recipe_graph'
 import GameDataImporter from '@/services/game_data/importer'
 import { MemorySource } from '@/services/game_data/source'
 import { GameDataFormatError } from '@/services/game_data/transform'
-import { fixtureTables, importTables, withHunting } from '../../helpers/game_data'
+import {
+  fixtureTables,
+  importTables,
+  withHunting,
+  withInfusedWispweave,
+} from '../../helpers/game_data'
 
 const recipeWith = (kind: 'crafting' | 'construction', gameId: number) =>
   db.recipe.findUniqueOrThrow({
@@ -285,6 +290,21 @@ describe('game data importer', () => {
     await importTables(tables)
 
     expect((await recipeWith('crafting', 103)).removedAt).not.toBeNull()
+  })
+
+  test('a crop Plant and its Husk imported before are marked', async () => {
+    const before = withInfusedWispweave()
+    before.item_desc.find((i) => i.id === 3100016)!.tag = 'Filament'
+    await importTables(before)
+    expect((await recipeWith('crafting', 310018)).removedAt).toBeNull()
+
+    await importTables(withInfusedWispweave())
+
+    const plant = await db.item.findUniqueOrThrow({
+      where: { kind_gameId: { kind: 'item', gameId: 3100016 } },
+    })
+    expect(plant.removedAt).not.toBeNull()
+    expect((await recipeWith('crafting', 310018)).removedAt).not.toBeNull()
   })
 
   test('a gathering that left the game is marked, and comes back', async () => {

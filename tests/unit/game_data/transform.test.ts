@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import type { PlantingRow } from '@/services/game_data/plantings'
 import {
   GameDataFormatError,
   resolveRecipeName,
@@ -87,36 +88,65 @@ describe('game data transform', () => {
     ])
   })
 
-  test('the retired "Grow" from seeds becomes a planting with the guide\'s numbers', () => {
+  test('the retired "Grow" from seeds becomes the game data\'s planting, with no Plant', () => {
     const [recipe] = fixtureTables().crafting_recipe_desc
     const stack = (item_id: number, quantity: number) => ({ item_id, quantity, item_type: 'Item' })
-    const grow = (id: number, inputs: ReturnType<typeof stack>[]) => ({
+    const retired = (id: number, name: string, inputs: ReturnType<typeof stack>[]) => ({
       ...recipe,
       id,
-      name: 'Grow {0}',
+      name,
       required_knowledges: [12345],
       hide_without_required_knowledge: true,
       building_requirement: { building_type: 99, tier: 1 },
       consumed_item_stacks: inputs,
       crafted_item_stacks: [stack(30, 1)],
     })
+    // The Plant (item 30) is left out of the items (isCropPlant): no name
     const names = new Map([
       ['item:10', 'Infused Wispweave Seeds'],
       ['item:20', 'Infused Fertilizer'],
       ['item:11007', 'Water Bucket'],
-      ['item:30', 'Infused Wispweave Plant'],
       ['item:31', 'Fine Wispweave Plant'],
+      ['item:40', 'Infused Wispweave Products'],
+      ['item:41', 'Stunted Seed Drop'],
+      ['item:50', 'Simple Wispweave Seeds'],
     ] as const)
+    const planting: PlantingRow = {
+      seed: { key: 'item:10', quantity: 5 },
+      consumed: [
+        { key: 'item:20', quantity: 3 },
+        { key: 'item:11007', quantity: 1 },
+      ],
+      growMinutes: 60,
+      harvest: [
+        { key: 'item:40', quantity: 5 },
+        { key: 'item:41', quantity: 1 },
+      ],
+    }
+    const husk = {
+      ...recipe,
+      id: 3,
+      name: 'Husk into {0}',
+      consumed_item_stacks: [stack(30, 1)],
+      crafted_item_stacks: [stack(40, 1)],
+    }
     const rows = toCraftingRecipeRows(
-      [grow(1, [stack(10, 1), stack(20, 1)]), grow(2, [stack(31, 5), stack(20, 1)])],
-      new Map(names)
+      [
+        retired(1, 'Grow {0}', [stack(10, 1), stack(20, 1), stack(11007, 1)]),
+        // From plants of the tier below: retired, no planting
+        retired(2, 'Grow {0}', [stack(31, 5), stack(20, 1)]),
+        // Seeds the game data has no planting for
+        retired(4, 'Grow {0}', [stack(50, 1), stack(20, 1)]),
+        husk,
+      ],
+      new Map(names),
+      [planting]
     )
 
     expect(rows).toHaveLength(1)
-    const [planting] = rows
-    expect(planting).toMatchObject({
+    expect(rows[0]).toMatchObject({
       gameId: 1,
-      name: 'Grow Infused Wispweave Plant',
+      name: 'Grow Infused Wispweave Products',
       verb: 'Grow',
       buildingTypeId: null,
       hiddenWithoutKnowledge: false,
@@ -125,8 +155,23 @@ describe('game data transform', () => {
         { key: 'item:20', quantity: 3 },
         { key: 'item:11007', quantity: 1 },
       ],
-      outputs: [{ key: 'item:30', quantity: 5 }],
+      // The rare drop of the harvest stays out
+      outputs: [{ key: 'item:40', quantity: 5 }],
     })
+  })
+
+  test('leaves out the crop plants, which only the retired Grow made', () => {
+    const [item] = fixtureTables().item_desc
+    const rows = toItemRows(
+      [
+        { ...item, id: 1, tag: 'Filament Plant' },
+        { ...item, id: 2, tag: 'Grain Plant' },
+        { ...item, id: 3, tag: 'Vegetable Plant' },
+        { ...item, id: 4, tag: 'Filament' },
+      ],
+      []
+    )
+    expect(rows.map((row) => row.gameId)).toEqual([4])
   })
 
   test("turns a random output's weights into chances, as the game rolls them", () => {

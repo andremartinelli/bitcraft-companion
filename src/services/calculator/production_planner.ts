@@ -3,6 +3,7 @@ import type { RecipeGraph } from '@/services/calculator/recipe_graph'
 import type { GraphRecipe, Producer } from '@/services/calculator/recipe_graph'
 import { recipePenalty } from '@/services/calculator/recipe_preferences'
 import { farmShape, type FarmShape } from '@/services/calculator/seed_farm'
+import { PLANT_VERB } from '@/services/calculator/steps_view'
 
 /**
  * What the user asked: items to make, recipe choices and what they already have.
@@ -466,22 +467,15 @@ export function plan(
       ]
     }
 
-    // Its seeds are made above, from its harvest (Basic Wispweave Seeds for a
-    // Chemical Catalyst, made by the Upgrade): they don't come back, so without
-    // a choice it grows from another planting (3 Wild Fiberplant Seeds)
-    let { producer } = picked
-    const looped = graph.replantedSeed(producer.recipeId, itemId)?.itemId
-    if (looped !== undefined && path.has(looped) && state.choices[itemId] === undefined) {
-      const takesSeed = (r: GraphRecipe) => r.inputs.some((i) => i.itemId === looped)
-      producer = defaultProducer(graph, itemId, takesSeed) ?? producer
-    }
+    const { producer } = picked
     const recipe = graph.recipes.get(producer.recipeId)!
     const childApproximate = approximate || !producer.deterministic
     node.recipeId = recipe.id
     node.approximate = childApproximate
-    if (producer.deterministic) {
-      // Whole crafts: what an earlier one made over its need covers this one
-      // first (2 Leather Straps per craft, 1 here and 1 elsewhere: 1 craft)
+    if (producer.deterministic || recipe.verb === PLANT_VERB) {
+      // Whole crafts, and whole plantings (5 seeds each): what an earlier one
+      // made over its need covers this one first (2 Leather Straps per craft,
+      // 1 here and 1 elsewhere: 1 craft)
       const before = spare.get(itemId) ?? 0
       node.crafts = Math.max(0, Math.ceil((missing - before) / producer.yield - EPSILON))
       spare.set(itemId, before + node.crafts * producer.yield - missing)
@@ -493,7 +487,7 @@ export function plan(
     effort.set(skill, (effort.get(skill) ?? 0) + recipe.actionsRequired * node.crafts)
 
     const childPath = new Set(path).add(itemId)
-    const seed = graph.replantedSeed(recipe.id, itemId)?.itemId
+    const seed = graph.replantedSeed(recipe.id)?.itemId
     // Replanted unless the seed is made above (then it loops: a chosen recipe shows the cycle)
     node.children =
       node.crafts > 0
@@ -588,13 +582,12 @@ export function plan(
 
   const tierOf = (itemId: number) => graph.items.get(itemId)?.tier ?? 0
   const tagOf = (itemId: number) => graph.items.get(itemId)?.tag ?? null
-  const takes = (other: number) => (r: GraphRecipe) => r.inputs.some((i) => i.itemId === other)
   /** What a farm plants with and how it starts: the Upgrade, else (T1) wild seeds */
   const farmInfo = (seedId: number) => {
     const seed = graph.farmSeed(seedId)!
     const planting = graph.recipes.get(seed.recipeId)!
-    const upgrade = defaultProducer(graph, seedId, takes(seed.plantId))
-    const wild = upgrade ? undefined : defaultProducer(graph, seed.plantId, takes(seedId))
+    const upgrade = defaultProducer(graph, seedId, (r) => r.verb === PLANT_VERB)
+    const wild = upgrade ? undefined : defaultProducer(graph, seedId)
     const wildId = wild
       ? graph.recipes
           .get(wild.recipeId)!
