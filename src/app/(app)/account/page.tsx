@@ -15,7 +15,7 @@ import { professionChoices, professionIdsOf, stepsSettingOf } from '@/models/use
 export const metadata: Metadata = { title: 'Conta' }
 
 /**
- * GET /account: "Minhas profissões", "Sementes do Chemical Catalyst", the invites waiting for the account,
+ * GET /account: "Minhas profissões", "Sementes e fazenda", the invites waiting for the account,
  * its groups and "Criar grupo"
  */
 export default async function AccountPage() {

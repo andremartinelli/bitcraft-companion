@@ -355,3 +355,123 @@ export function withInfusedWispweave(tables: Record<GameTable, RawRow[]> = fixtu
   )
   return tables
 }
+
+/**
+ * A Wispweave farm on top of withInfusedWispweave: an Upgrade into Infused
+ * Wispweave Seeds (5 Simple Wispweave Seeds, which nothing makes, + 2 Infused
+ * Fertilizer), and T1 as in the game data: Basic Wispweave Seeds planted from
+ * their own seeds or from 5 Wild Fiberplant Seeds, 5 min each, both giving 5
+ * Basic Wispweave Products (≈ 8 seeds and ≈ 25 Rough Wispweave Filament).
+ */
+export function withWispweaveFarm(tables: Record<GameTable, RawRow[]> = withInfusedWispweave()) {
+  const item = (id: number, name: string, tier: number, tag: string, list = 0) => ({
+    id,
+    name,
+    description: '',
+    tier,
+    tag,
+    rarity: 'Common',
+    icon_asset_name: '',
+    item_list_id: list,
+  })
+  const stack = (item_id: number, quantity: number) => ({
+    item_id,
+    quantity,
+    item_type: 'Item',
+    durability: 0,
+  })
+  const recipe = (id: number, name: string, inputs: RawRow[], output: RawRow, cheat: boolean) => ({
+    id,
+    name,
+    time_requirement: 1,
+    stamina_requirement: 1,
+    building_requirement: { building_type: cheat ? 34 : 33, tier: cheat ? 1 : 3 },
+    level_requirements: [{ skill_id: 11, level: 1 }],
+    tool_requirements: [],
+    consumed_item_stacks: inputs,
+    crafted_item_stacks: [output],
+    actions_required: 1,
+    is_passive: false,
+    hide_without_required_knowledge: cheat,
+    required_knowledges: cheat ? [12345] : [],
+  })
+  const [WILD, SEEDS, FERTILIZER, PLANT, FILAMENT, PRODUCTS, SIMPLE] = [
+    3100101, 3100102, 3100103, 3100104, 3100105, 3100106, 3100107,
+  ]
+  tables.item_desc.push(
+    item(WILD, 'Wild Fiberplant Seeds', 1, 'Filament Seeds'),
+    item(SEEDS, 'Basic Wispweave Seeds', 1, 'Filament Seeds'),
+    item(FERTILIZER, 'Basic Fertilizer', 1, 'Fertilizer'),
+    item(PLANT, 'Basic Wispweave Plant', 1, 'Filament Plant'),
+    item(FILAMENT, 'Rough Wispweave Filament', 1, 'Filament'),
+    item(PRODUCTS, 'Basic Wispweave Products', 1, 'Wispweave Output', 3100108),
+    item(SIMPLE, 'Simple Wispweave Seeds', 2, 'Filament Seeds')
+  )
+  tables.item_list_desc.push({
+    id: 3100108,
+    name: 'Basic Wispweave Plant Output',
+    possibilities: [3, 2, 1, 1, 1].map((seeds, i) => ({
+      probability: 0.2,
+      items: [stack(SEEDS, seeds), stack(FILAMENT, 3 + i)],
+    })),
+  })
+  const grow = (id: number, seedId: number) =>
+    recipe(
+      id,
+      'Grow {0}',
+      [stack(seedId, 1), stack(FERTILIZER, 1), stack(11007, 1)],
+      stack(PLANT, 1),
+      true
+    )
+  tables.crafting_recipe_desc.push(
+    grow(310101, SEEDS),
+    grow(310102, WILD),
+    recipe(310103, 'Upgrade {0}', [stack(SIMPLE, 5), stack(3100001, 2)], stack(3100015, 1), false)
+  )
+  // Each seed's planting: fertilizer, water, 5 min, harvest
+  for (const [n, seedId] of [WILD, SEEDS].entries()) {
+    const at = 3100200 + n * 10
+    const next = (placeable_id: number) => [{ probability: 1, placeable_id }]
+    tables.placeable_placement_desc.push({
+      id: at,
+      placed_placeable_id: at + 1,
+      input_item: stack(seedId, 5),
+    })
+    tables.placeable_interaction_desc.push(
+      {
+        id: at + 1,
+        verb_phrase: 'Fertilizer',
+        placeable_id: at + 1,
+        consumed_item_stacks: [stack(FERTILIZER, 3)],
+        output_item_stacks: [],
+        on_destroy_outcomes: next(at + 2),
+        on_destroy_yield: [],
+      },
+      {
+        id: at + 2,
+        verb_phrase: 'Water',
+        placeable_id: at + 2,
+        consumed_item_stacks: [stack(11007, 1)],
+        output_item_stacks: [],
+        on_destroy_outcomes: next(at + 3),
+        on_destroy_yield: [stack(11006, 1)],
+      },
+      {
+        id: at + 4,
+        verb_phrase: 'Harvest',
+        placeable_id: at + 4,
+        consumed_item_stacks: [],
+        output_item_stacks: [],
+        on_destroy_outcomes: [],
+        on_destroy_yield: [stack(PRODUCTS, 5)],
+      }
+    )
+    tables.placeable_growth_desc.push({
+      id: at + 3,
+      placeable_id: at + 3,
+      time: [300, 300],
+      outcomes_v2: next(at + 4),
+    })
+  }
+  return tables
+}

@@ -43,7 +43,7 @@ export const signupSchema = z
     path: ['passwordConfirmation'],
   })
 
-/** Where the seeds an ingredient takes come from (users.ingredient_seeds) */
+/** Where the seeds a plan takes and they don't have come from (users.ingredient_seeds) */
 export const INGREDIENT_SEEDS_MODES = ['farm', 'upgrade'] as const
 export const ingredientSeedsSchema = z.enum(INGREDIENT_SEEDS_MODES)
 

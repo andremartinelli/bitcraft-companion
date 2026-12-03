@@ -166,7 +166,6 @@ const REASONS: Record<NodeReason, string> = {
   no_recipe: 'sem receita: coleta, drop ou loja',
   cycle: 'ciclo: tratado como matéria-prima',
   depth: 'cadeia longa demais: parou aqui',
-  replanted: 'volta na colheita',
   farmed: 'multiplicar na fazenda',
 }
 
@@ -575,9 +574,11 @@ export function present(
       have: haveOf(i.itemId),
       holders: whoHas(i.itemId),
       routes: routesOf(i.itemId),
-      /** A seed the harvest gives back: where it comes from, in its tooltip */
+      /** A seed the harvest gives back: its farm, else where it comes from, in its tooltip */
       seedLines:
-        seed?.itemId === i.itemId ? seedLines(i.itemId, i.quantity, seed.multiplier) : null,
+        seed?.itemId === i.itemId
+          ? (farmLines(i.itemId) ?? seedLines(i.itemId, i.quantity, seed.multiplier))
+          : null,
     }))
   }
 

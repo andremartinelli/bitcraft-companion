@@ -3,9 +3,10 @@ import { db } from '@/lib/db'
 import type { PlanOptions } from '@/services/calculator/production_planner'
 
 /**
- * "Sementes do Chemical Catalyst" on /account (decided 2026-12-03): the seeds
- * an ingredient takes, farmed (the default) or made by the Upgrade, and the
- * longest the farms may wait (none by default)
+ * "Sementes e fazenda" on /account (decided 2026-12-03): the seeds a plan
+ * takes and they don't have (an ingredient's, a crop's planting's), farmed
+ * (the default) or made by the Upgrade, and the longest the farms may wait
+ * (none by default)
  */
 export async function seedSettingsOf(userId: number) {
   return db.user.findUniqueOrThrow({
