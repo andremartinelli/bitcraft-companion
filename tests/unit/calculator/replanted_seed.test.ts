@@ -316,10 +316,34 @@ describe('seeds an ingredient takes, multiplied on the farm (farmSeeds)', () => 
       plantId: B_PLANT,
       recipeId: 76,
       perPlant: 1.6,
+      // No plantings from the game data (a snapshot made before them): the same numbers as constants
+      seeds: 5,
+      fertilizer: 3,
+      growMinutes: 5,
       multiplier: 1.6,
     })
     expect(graph.farmSeed(WILD)).toBeNull()
     expect(graph.farmSeed(B_PLANT)).toBeNull()
+  })
+
+  test("the game data's planting: its seeds, fertilizer, wait and what it gives back", () => {
+    const planting = { seeds: 5, fertilizer: 4, growMinutes: 7, multiplier: 2 }
+    const patched = new RecipeGraph(
+      graph.items,
+      graph.recipes,
+      graph.producers,
+      graph.gatherers,
+      graph.gatheredDirectly,
+      graph.constructions,
+      graph.purchases,
+      graph.hexCoinId,
+      new Map([[B_SEED, planting]])
+    )
+    expect(patched.farmSeed(B_SEED)).toMatchObject(planting)
+    // 5 wild → 10: one planting, one wait of 7 min, 4 fertilizer
+    const result = plan(patched, catalyst(CATALYST), farmed)
+    expect(farmOf(result, B_SEED)).toMatchObject({ plantings: 1, cycles: 1, growMinutes: 7 })
+    expect(amounts(result)).toEqual({ [B_SEED]: 10, [WILD]: 5, [FERTILIZER]: 4 })
   })
 
   test('T1: the first planting is of 5 wild seeds, then plant and replant', () => {

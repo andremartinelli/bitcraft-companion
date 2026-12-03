@@ -12,7 +12,6 @@ import {
   type PlanResult,
   type PlanStep,
 } from '@/services/calculator/production_planner'
-import { FERTILIZER_PER_PLANTING, SEEDS_PER_PLANTING } from '@/services/calculator/seed_farm'
 import { PLANT_VERB, PLANTING_PLACE, whereOf } from '@/services/calculator/steps_view'
 import { ANY_PROFESSION, type ItemHolder } from '@/services/inventory/professions'
 
@@ -451,7 +450,7 @@ export function present(
     return [
       'Multiplique na fazenda: plante e replante',
       first,
-      `Cada plantio: ${SEEDS_PER_PLANTING} sementes + ${FERTILIZER_PER_PLANTING} ${fertilizer} + 1 Water Bucket (o balde volta) → ≈ ${n(SEEDS_PER_PLANTING * seed.multiplier)}; ${PLANTING_PLACE}`,
+      `Cada plantio: ${n(seed.seeds)} sementes + ${n(seed.fertilizer)} ${fertilizer} + 1 Water Bucket (o balde volta) → ≈ ${n(seed.seeds * seed.multiplier)}; ${PLANTING_PLACE}`,
       `${n(farm.plantings)} ${farm.plantings === 1 ? 'plantio' : 'plantios'} em ${n(farm.cycles)} ${farm.cycles === 1 ? 'ciclo' : 'ciclos'} de ${duration(farm.growMinutes)} ≈ ${duration(own)} de espera${chain > own ? `; com os tiers de baixo, ≈ ${duration(chain)}` : ''}`,
       ...(farm.limited
         ? [
@@ -459,9 +458,7 @@ export function present(
           ]
         : []),
       ...(farm.fertilizerId !== null && farm.plantings
-        ? [
-            `O fertilizante (${n(farm.plantings * FERTILIZER_PER_PLANTING)} ${fertilizer}) está nas Etapas`,
-          ]
+        ? [`O fertilizante (${n(farm.plantings * seed.fertilizer)} ${fertilizer}) está nas Etapas`]
         : []),
     ]
   }

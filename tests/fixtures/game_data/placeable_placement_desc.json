@@ -1,0 +1,98 @@
+[
+  {
+    "id": 433007348,
+    "placed_placeable_id": 1065758328,
+    "input_item": {
+      "item_id": 1024230627,
+      "quantity": 1,
+      "item_type": "Item",
+      "durability": 0
+    },
+    "required_time": 2.0,
+    "level_requirements": [
+      {
+        "skill_id": 9,
+        "level": 3
+      }
+    ],
+    "tool_requirements": [
+      {
+        "tool_type": 7,
+        "level": 1,
+        "power": 1
+      }
+    ],
+    "required_knowledges": [],
+    "blocking_knowledges": [],
+    "required_biomes": [
+      "CalmForest",
+      "Jungle",
+      "SafeMeadows"
+    ],
+    "place_on_land": false,
+    "land_elevation_min": 0,
+    "land_elevation_max": 0,
+    "place_on_water": false,
+    "water_depth_min": 0,
+    "water_depth_max": 0,
+    "required_paving_tier": -1,
+    "required_interior_tier": 0,
+    "required_claim_tier": 0,
+    "min_distance_to_player_claims": 10,
+    "min_distance_to_group": 10,
+    "min_distance_to_other_placeables": 1,
+    "min_distance_to_existing_footprints": 1,
+    "max_distance_to_buildings": 0,
+    "buildings": [],
+    "recipe_performance_id": 403,
+    "self_buffs": [],
+    "acceptable_pavements": []
+  },
+  {
+    "id": 1422185891,
+    "placed_placeable_id": 185070584,
+    "input_item": {
+      "item_id": 3100015,
+      "quantity": 5,
+      "item_type": "Item",
+      "durability": 0
+    },
+    "required_time": 2.0,
+    "level_requirements": [
+      {
+        "skill_id": 11,
+        "level": 30
+      }
+    ],
+    "tool_requirements": [
+      {
+        "tool_type": 9,
+        "level": 3,
+        "power": 1
+      }
+    ],
+    "required_knowledges": [],
+    "blocking_knowledges": [],
+    "required_biomes": [],
+    "place_on_land": false,
+    "land_elevation_min": 0,
+    "land_elevation_max": 0,
+    "place_on_water": false,
+    "water_depth_min": 0,
+    "water_depth_max": 0,
+    "required_paving_tier": -1,
+    "required_interior_tier": 0,
+    "required_claim_tier": 0,
+    "min_distance_to_player_claims": 0,
+    "min_distance_to_group": 0,
+    "min_distance_to_other_placeables": 1,
+    "min_distance_to_existing_footprints": 1,
+    "max_distance_to_buildings": 0,
+    "buildings": [],
+    "recipe_performance_id": 641,
+    "self_buffs": [],
+    "acceptable_pavements": [
+      353777737
+    ]
+  }
+]

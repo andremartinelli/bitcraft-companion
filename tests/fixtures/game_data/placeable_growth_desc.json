@@ -1,0 +1,38 @@
+[
+  {
+    "id": 1936722882,
+    "placeable_id": 1411766020,
+    "time": [
+      3600.0,
+      3600.0
+    ],
+    "outcomes": [],
+    "show_time_left": true,
+    "outcomes_v2": [
+      {
+        "probability": 1.0,
+        "placeable_id": 1314737934,
+        "radius_min": 0,
+        "radius_max": 0
+      }
+    ]
+  },
+  {
+    "id": 2094725016,
+    "placeable_id": 1065758328,
+    "time": [
+      2700.0,
+      3600.0
+    ],
+    "outcomes": [],
+    "show_time_left": true,
+    "outcomes_v2": [
+      {
+        "probability": 1.0,
+        "placeable_id": 1378988938,
+        "radius_min": 0,
+        "radius_max": 0
+      }
+    ]
+  }
+]

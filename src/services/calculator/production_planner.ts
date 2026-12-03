@@ -2,13 +2,7 @@ import { HIDDEN_VERBS } from '@/models/recipe'
 import type { RecipeGraph } from '@/services/calculator/recipe_graph'
 import type { GraphRecipe, Producer } from '@/services/calculator/recipe_graph'
 import { recipePenalty } from '@/services/calculator/recipe_preferences'
-import {
-  farmShape,
-  FERTILIZER_PER_PLANTING,
-  growMinutes,
-  SEEDS_PER_PLANTING,
-  type FarmShape,
-} from '@/services/calculator/seed_farm'
+import { farmShape, type FarmShape } from '@/services/calculator/seed_farm'
 
 /**
  * What the user asked: items to make, recipe choices and what they already have.
@@ -72,7 +66,7 @@ export interface PlanFarm {
     | { kind: 'upgrade'; recipeId: number; quantity: number }
     | { kind: 'wild'; itemId: number; quantity: number }
     | null
-  /** Plantings of 5, the wild one included, over `cycles` waits of `growMinutes` */
+  /** Plantings, the wild one included, over `cycles` waits of `growMinutes` */
   plantings: number
   cycles: number
   growMinutes: number
@@ -644,9 +638,10 @@ export function plan(
         multiplier: info.seed.multiplier,
         canUpgrade: info.upgrade !== undefined,
         maxCycles: caps.get(next),
+        perPlanting: info.seed.seeds,
       })
       shapes.set(next, shape)
-      cost += shape.plantings * FERTILIZER_PER_PLANTING
+      cost += shape.plantings * info.seed.fertilizer
       if (!shape.upgrade || !info.upgrade) continue
       const crafts = Math.ceil(shape.upgrade / info.upgrade.yield - EPSILON)
       for (const input of graph.recipes.get(info.upgrade.recipeId)!.inputs) {
@@ -675,7 +670,7 @@ export function plan(
             .inputs.filter((i) => shapes.has(i.itemId) && i.itemId !== id)
             .map((i) => waitOf(i.itemId))
         : []
-      const wait = shape.cycles * growMinutes(tierOf(id)) + Math.max(0, ...below)
+      const wait = shape.cycles * farmInfo(id).seed.growMinutes + Math.max(0, ...below)
       waits.set(id, wait)
       return wait
     }
@@ -720,6 +715,7 @@ export function plan(
         multiplier: info.seed.multiplier,
         canUpgrade: info.upgrade !== undefined,
         maxCycles,
+        perPlanting: info.seed.seeds,
       })
     const shape = shapeWith(caps.get(seedId))
     const path = new Set([seedId])
@@ -729,13 +725,13 @@ export function plan(
       children.push(madeBy(seedId, shape.upgrade, info.upgrade, path))
       start = { kind: 'upgrade', recipeId: info.upgrade.recipeId, quantity: shape.upgrade }
     } else if (shape.wild && info.wildId !== undefined) {
-      const quantity = shape.wild * SEEDS_PER_PLANTING
+      const quantity = shape.wild * info.seed.seeds
       children.push(expand(info.wildId, quantity, path, true, seedId))
       start = { kind: 'wild', itemId: info.wildId, quantity }
     }
     if (info.fertilizerId !== null && shape.plantings) {
       children.push(
-        expand(info.fertilizerId, shape.plantings * FERTILIZER_PER_PLANTING, path, true, seedId)
+        expand(info.fertilizerId, shape.plantings * info.seed.fertilizer, path, true, seedId)
       )
     }
     return {
@@ -745,7 +741,7 @@ export function plan(
       start,
       plantings: shape.plantings,
       cycles: shape.cycles,
-      growMinutes: growMinutes(tierOf(seedId)),
+      growMinutes: info.seed.growMinutes,
       limited: caps.has(seedId) && shape.cycles < shapeWith().cycles,
       fertilizerId: info.fertilizerId,
       children,
