@@ -72,15 +72,65 @@ const graph = new RecipeGraph(
     [CATALYST, item(CATALYST, 'Basic Chemical Catalyst', 1)],
   ]),
   new Map([
-    [75, recipe(75, 'Grow Basic Wispweave Plant', [[WILD, 3], [FERTILIZER, 1]], true)],
-    [76, recipe(76, 'Grow Basic Wispweave Plant', [[B_SEED, 1], [FERTILIZER, 1]], true)],
+    [
+      75,
+      recipe(
+        75,
+        'Grow Basic Wispweave Plant',
+        [
+          [WILD, 3],
+          [FERTILIZER, 1],
+        ],
+        true
+      ),
+    ],
+    [
+      76,
+      recipe(
+        76,
+        'Grow Basic Wispweave Plant',
+        [
+          [B_SEED, 1],
+          [FERTILIZER, 1],
+        ],
+        true
+      ),
+    ],
     [77, recipe(77, 'Husk into Basic Wispweave Products', [[B_PLANT, 1]])],
     [78, recipe(78, 'Grow Basic Wispweave Seeds', [[B_PLANT, 1]], true)],
     [80, recipe(80, 'Craft Basic Chemical Catalyst', [[B_SEED, 10]])],
-    [162, recipe(162, 'Grow Simple Wispweave Plant', [[B_PLANT, 5], [FERTILIZER, 1]], true)],
-    [163, recipe(163, 'Grow Simple Wispweave Plant', [[S_SEED, 1], [FERTILIZER, 1]], true)],
+    [
+      162,
+      recipe(
+        162,
+        'Grow Simple Wispweave Plant',
+        [
+          [B_PLANT, 5],
+          [FERTILIZER, 1],
+        ],
+        true
+      ),
+    ],
+    [
+      163,
+      recipe(
+        163,
+        'Grow Simple Wispweave Plant',
+        [
+          [S_SEED, 1],
+          [FERTILIZER, 1],
+        ],
+        true
+      ),
+    ],
     [164, recipe(164, 'Husk into Simple Wispweave Products', [[S_PLANT, 1]])],
-    [4936, recipe(4936, 'Upgrade Simple Wispweave Seeds', [[B_SEED, 5], [FERTILIZER, 2]])],
+    [
+      4936,
+      recipe(4936, 'Upgrade Simple Wispweave Seeds', [
+        [B_SEED, 5],
+        [FERTILIZER, 2],
+      ]),
+    ],
   ]),
   new Map([
     [B_PLANT, [made(75, 1), made(76, 1)]],
@@ -152,6 +202,38 @@ describe('seeds the harvest gives back', () => {
     expect(result.steps.map((s) => s.recipeId).sort((a, b) => a - b)).toEqual([75, 77, 80])
     expect(result.rawMaterials.map((r) => r.itemId).sort()).toEqual([WILD, FERTILIZER].sort())
     expect(result.warnings).toEqual([])
+  })
+
+  test('a plant grown both ways in one plan: one planting step per recipe', () => {
+    const state = {
+      ...emptyState(),
+      targets: [
+        { itemId: CATALYST, quantity: 1 },
+        { itemId: B_FILAMENT, quantity: 10 },
+      ],
+    }
+    const plantings = plan(graph, state)
+      .steps.filter((s) => s.itemId === B_PLANT)
+      .map((s) => [s.recipeId, s.crafts])
+      .sort((a, b) => a[0] - b[0])
+    // 7 from wild seeds for the Catalyst's seeds, 2 from their own seeds for the filament
+    expect(plantings).toEqual([
+      [75, 7],
+      [76, 2],
+    ])
+  })
+
+  test('a place covered by what the other planting made over its need adds no step', () => {
+    const state = {
+      ...emptyState(),
+      targets: [
+        { itemId: CATALYST, quantity: 1 },
+        { itemId: B_FILAMENT, quantity: 2 },
+      ],
+    }
+    // 7 plantings for 6.25 plants: the 0.4 plant the filament takes is already there
+    const plantings = plan(graph, state).steps.filter((s) => s.itemId === B_PLANT)
+    expect(plantings).toEqual([expect.objectContaining({ recipeId: 75, crafts: 7, needed: 6.65 })])
   })
 
   test('a recipe chosen for the seeds is followed', () => {

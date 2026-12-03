@@ -193,9 +193,12 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
   const pool = new Map<number, number>(
     Object.entries(state.owned).map(([itemId, quantity]) => [Number(itemId), quantity])
   )
+  /** itemId -> made by a whole craft over what its place needed, not taken yet */
+  const spare = new Map<number, number>()
   const raw = new Map<number, { quantity: number; approximate: boolean }>()
   const materials = new Map<number, PlanMaterial>()
-  const steps = new Map<number, StepTotal>()
+  /** itemId -> its steps: one done step, or one per recipe that makes it */
+  const steps = new Map<number, StepTotal[]>()
   const effort = new Map<string, number>()
   const nameOf = (itemId: number) => graph.items.get(itemId)?.name ?? `#${itemId}`
 
@@ -235,22 +238,31 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
 
   /** An item they already have all of: a done step, unless it is also made somewhere */
   const addOwned = (node: PlanNode, parentId: number | null) => {
-    const current = steps.get(node.itemId)
-    if (current && !current.done) return
+    const list = steps.get(node.itemId) ?? []
+    if (list.some((s) => !s.done)) return
     const producer = chosenProducer(node.itemId)
     if (!producer) return
-    const step = current ?? newStep(node.itemId, producer.recipeId, true)
+    const step = list[0] ?? newStep(node.itemId, producer.recipeId, true)
     step.quantity += node.needed
     step.needed += node.needed
     step.approximate ||= node.approximate
     if (parentId !== null) step.usedBy.add(parentId)
-    steps.set(node.itemId, step)
+    steps.set(node.itemId, [step])
   }
 
   const addStep = (node: PlanNode) => {
-    // Made here: it replaces a done step of the same item (what they have is used elsewhere)
-    const current = steps.get(node.itemId)
-    const step = current && !current.done ? current : newStep(node.itemId, node.recipeId!, false)
+    const list = steps.get(node.itemId) ?? []
+    // One step per recipe: a plant can grow from its seeds here and from wild seeds there
+    // (covered by what another craft made over its need, it joins that one)
+    let step = list.find((s) => !s.done && (s.recipeId === node.recipeId || node.crafts === 0))
+    if (!step) {
+      step = newStep(node.itemId, node.recipeId!, false)
+      // Made here: it replaces a done step of the same item (what they have is used
+      // elsewhere), and what the stock covered there still counts in what the plan takes
+      const done = list.find((s) => s.done)
+      if (done) step.needed += done.needed
+      steps.set(node.itemId, [...list.filter((s) => !s.done), step])
+    }
     step.quantity += node.missing
     step.needed += node.needed
     step.crafts += node.crafts
@@ -272,7 +284,6 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
       waiting.crafted ||= crafted
       step.waiting.set(child.itemId, waiting)
     }
-    steps.set(node.itemId, step)
   }
 
   // The same item twice in the list is one target
@@ -397,9 +408,15 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     const childApproximate = approximate || !producer.deterministic
     node.recipeId = recipe.id
     node.approximate = childApproximate
-    node.crafts = producer.deterministic
-      ? Math.ceil(missing / producer.yield - EPSILON)
-      : missing / producer.yield
+    if (producer.deterministic) {
+      // Whole crafts: what an earlier one made over its need covers this one
+      // first (2 Leather Straps per craft, 1 here and 1 elsewhere: 1 craft)
+      const before = spare.get(itemId) ?? 0
+      node.crafts = Math.max(0, Math.ceil((missing - before) / producer.yield - EPSILON))
+      spare.set(itemId, before + node.crafts * producer.yield - missing)
+    } else {
+      node.crafts = missing / producer.yield
+    }
 
     const skill = recipe.skillName ?? '—'
     effort.set(skill, (effort.get(skill) ?? 0) + recipe.actionsRequired * node.crafts)
@@ -407,16 +424,19 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     const childPath = new Set(path).add(itemId)
     const seed = graph.replantedSeed(recipe.id, itemId)?.itemId
     // Replanted unless the seed is made above (then it loops: a chosen recipe shows the cycle)
-    node.children = recipe.inputs.map((input) =>
-      expand(
-        input.itemId,
-        input.quantity * node.crafts,
-        childPath,
-        childApproximate,
-        itemId,
-        input.itemId === seed && !path.has(input.itemId)
-      )
-    )
+    node.children =
+      node.crafts > 0
+        ? recipe.inputs.map((input) =>
+            expand(
+              input.itemId,
+              input.quantity * node.crafts,
+              childPath,
+              childApproximate,
+              itemId,
+              input.itemId === seed && !path.has(input.itemId)
+            )
+          )
+        : []
     addStep(node)
     return node
   }
@@ -497,30 +517,39 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
  */
 function orderSteps(
   graph: RecipeGraph,
-  steps: Map<number, StepTotal>,
+  steps: Map<number, StepTotal[]>,
   nameOf: (itemId: number) => string
 ): PlanStep[] {
-  const rounds = new Map<number, number>()
+  const rounds = new Map<StepTotal, number>()
   const visiting = new Set<number>()
-  // Two trees can need each other's items (a cycle cut in each): the loop counts as 0
-  const roundOf = (itemId: number): number => {
-    const known = rounds.get(itemId)
-    if (known !== undefined) return known
+  // An item is there after the last of its steps. Two trees can need each
+  // other's items (a cycle cut in each): the loop counts as 0
+  const roundOfItem = (itemId: number): number => {
     if (visiting.has(itemId)) return 0
     visiting.add(itemId)
-    let round = 1
-    for (const need of steps.get(itemId)!.needs) {
-      if (steps.has(need)) round = Math.max(round, roundOf(need) + 1)
-    }
+    const round = Math.max(...steps.get(itemId)!.map(roundOf))
     visiting.delete(itemId)
-    rounds.set(itemId, round)
+    return round
+  }
+  const roundOf = (step: StepTotal): number => {
+    const known = rounds.get(step)
+    if (known !== undefined) return known
+    let round = 1
+    for (const need of step.needs) {
+      if (steps.has(need)) round = Math.max(round, roundOfItem(need) + 1)
+    }
+    rounds.set(step, round)
     return round
   }
 
-  const toDo = [...steps.values()].filter((step) => !step.done)
-  const lastRound = Math.max(1, ...toDo.map((step) => roundOf(step.itemId)))
+  const all = [...steps.values()].flat()
+  const toDo = all.filter((step) => !step.done)
+  const lastRound = Math.max(1, ...toDo.map(roundOf))
   const doneRound = (step: StepTotal) => {
-    const users = [...step.usedBy].filter((id) => steps.get(id)?.done === false).map(roundOf)
+    const users = [...step.usedBy]
+      .flatMap((id) => steps.get(id) ?? [])
+      .filter((user) => !user.done)
+      .map(roundOf)
     // A target they already have all of: with the finished products, at the end
     return users.length ? Math.max(1, Math.min(...users) - 1) : lastRound
   }
@@ -530,8 +559,8 @@ function orderSteps(
     return `${recipe?.stationName ?? ''} ${String(recipe?.stationTier ?? 0).padStart(2, '0')}`
   }
 
-  return [...steps.values()]
-    .map((step) => ({ step, round: step.done ? doneRound(step) : roundOf(step.itemId) }))
+  return all
+    .map((step) => ({ step, round: step.done ? doneRound(step) : roundOf(step) }))
     .sort(
       (a, b) =>
         a.round - b.round ||
