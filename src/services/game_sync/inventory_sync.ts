@@ -253,9 +253,9 @@ export default class InventorySync {
           regionId: snapshot.player.regionId,
           claims: snapshot.player.claims,
           skills: snapshot.skills,
-          // Without an answer for the quests, the previous ones stay
-          ...(snapshot.completedQuestChainIds && {
-            completedQuestChainIds: snapshot.completedQuestChainIds,
+          // Without an answer for the knowledges, the previous ones stay
+          ...(snapshot.acquiredKnowledgeIds && {
+            acquiredKnowledgeIds: snapshot.acquiredKnowledgeIds,
           }),
           lastSyncedAt: now,
           lastError: null,

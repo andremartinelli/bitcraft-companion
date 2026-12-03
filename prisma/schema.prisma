@@ -190,7 +190,6 @@ model Skill {
   recipes           Recipe[]
   extractionRecipes ExtractionRecipe[]
   travelerTasks     TravelerTask[]
-  taskTierUnlocks   TaskTierUnlock[]
   userProfessions   UserProfession[]
   travelerTrades    TravelerTrade[]
 
@@ -424,21 +423,26 @@ model ClaimTechInput {
 /// A traveler's task (traveler_task_desc): items delivered to a traveler for
 /// Hex Coins and XP in its skill. Not a quest: quests are another table.
 model TravelerTask {
-  id           Int       @id @default(autoincrement())
-  gameId       Int       @unique @map("game_id")
+  id                   Int       @id @default(autoincrement())
+  gameId               Int       @unique @map("game_id")
   /// Who asks for it (npc_desc, by the task's skill): Svim, Alesi, Brico...
-  traveler     String?
-  skillId      Int       @map("skill_id")
-  skill        Skill     @relation(fields: [skillId], references: [id])
-  /// The skill level it takes
-  minLevel     Int       @map("min_level")
+  traveler             String?
+  skillId              Int       @map("skill_id")
+  skill                Skill     @relation(fields: [skillId], references: [id])
+  /// The skill levels it takes, both included (the game's level_requirement)
+  minLevel             Int       @map("min_level")
+  maxLevel             Int       @default(120) @map("max_level")
+  /// Secondary knowledges (traveler_task_knowledge_requirement_desc): the game
+  /// rolls the task only for a character with all the required and none of the blocking
+  requiredKnowledgeIds Int[]     @default([]) @map("required_knowledge_ids")
+  blockingKnowledgeIds Int[]     @default([]) @map("blocking_knowledge_ids")
   /// The level's tier: 20 → T2 ... 100 → T10, below 20 → T1
-  tier         Int
-  description  String
-  removedAt    DateTime? @map("removed_at") @db.Timestamptz(3)
-  lastImportId Int?      @map("last_import_id")
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  tier                 Int
+  description          String
+  removedAt            DateTime? @map("removed_at") @db.Timestamptz(3)
+  lastImportId         Int?      @map("last_import_id")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   inputs      TravelerTaskInput[]
   playerTasks GamePlayerTask[]
@@ -504,24 +508,6 @@ model TravelerTradeCost {
 
   @@index([travelerTradeId])
   @@map("traveler_trade_costs")
-}
-
-/// A quest that unlocks a tier of a traveler's tasks in its skill (decided
-/// 26/11/2026): "The Best Ingredients (I)" unlocks Heimlich's (Cooking) T2.
-/// Tier 1 needs no quest. Hunting (Ramparte) has none: it unlocks per creature.
-model TaskTierUnlock {
-  id               Int       @id @default(autoincrement())
-  /// quest_chain_desc id
-  questChainGameId Int       @unique @map("quest_chain_game_id")
-  skillId          Int       @map("skill_id")
-  skill            Skill     @relation(fields: [skillId], references: [id])
-  tier             Int
-  removedAt        DateTime? @map("removed_at") @db.Timestamptz(3)
-  lastImportId     Int?      @map("last_import_id")
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-
-  @@map("task_tier_unlocks")
 }
 
 model TravelerTaskInput {
@@ -820,24 +806,24 @@ model PlanOwnedItem {
 /// A character, by BitJita's public entityId. No token. It is an
 /// account's (users.game_player_id) and exists only once, even if two accounts choose it.
 model GamePlayer {
-  id                     Int       @id @default(autoincrement())
-  username               String
+  id                   Int       @id @default(autoincrement())
+  username             String
   /// 18 digits: doesn't fit in a JavaScript number
-  entityId               String    @unique @map("entity_id")
-  regionId               Int?      @map("region_id")
+  entityId             String    @unique @map("entity_id")
+  regionId             Int?      @map("region_id")
   /// The character's claims at the last read: [{ entityId, name }]
-  claims                 Json?
+  claims               Json?
   /// XP per skill at the last read: { "<skill id>": xp }
-  skills                 Json?
-  /// The quest chains (quest_chain_desc ids) completed at the last read: they unlock the task tiers
-  completedQuestChainIds Int[]     @default([]) @map("completed_quest_chain_ids")
+  skills               Json?
+  /// The secondary knowledges acquired at the last read: they decide which traveler tasks the game rolls
+  acquiredKnowledgeIds Int[]     @default([]) @map("acquired_knowledge_ids")
   /// The last successful read
-  lastSyncedAt           DateTime? @map("last_synced_at") @db.Timestamptz(3)
+  lastSyncedAt         DateTime? @map("last_synced_at") @db.Timestamptz(3)
   /// The last attempt, successful or not: decides whether it's time to read again
-  lastAttemptAt          DateTime? @map("last_attempt_at") @db.Timestamptz(3)
-  lastError              String?   @map("last_error")
-  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lastAttemptAt        DateTime? @map("last_attempt_at") @db.Timestamptz(3)
+  lastError            String?   @map("last_error")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   containers InventoryContainer[]
   accounts   User[]

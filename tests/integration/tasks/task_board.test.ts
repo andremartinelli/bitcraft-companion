@@ -26,21 +26,22 @@ describe("the travelers' tasks page", () => {
     userId = (await syncBothPlayers()).userId
   })
 
-  test("the character's tasks now, and the ones of its tier, with how many it has", async () => {
+  test("the character's tasks now, and the ones the travelers can roll, with how many it has", async () => {
     const board = (await taskBoard(userId))!
 
-    // Construction 57740 XP = level 25; Nimbus completed "Brick by Brick (I)": T2.
-    // Only travelers with tasks: Brico
-    expect(
-      board.travelers.map((t) => [t.name, t.skill, t.level, t.tier, t.tierFromQuests])
-    ).toEqual([['Brico', 'Construction', 25, 2, true]])
+    // Construction 57740 XP = level 25. Only travelers with tasks: Brico
+    expect(board.travelers.map((t) => [t.name, t.skill, t.level])).toEqual([
+      ['Brico', 'Construction', 25],
+    ])
     const [brico] = board.travelers
     // Only the account's character counts outside a plan: Nimbus has 50 of the 68 planks
     expect(summary(brico.current)).toEqual([
       [1, false, ['5 Rough Plank (tem 50)']],
       [2, false, ['3 Simple Plank (tem 1)', '2 Rough Wood Trunk (tem 3)']],
     ])
+    // Nimbus has "Construction Tasks Tier 2" (7002), not the blocking 7004; 9001 has no knowledge rule
     expect(summary(brico.possible)).toEqual([
+      [1, false, ['5 Rough Plank (tem 50)']],
       [2, false, ['3 Simple Plank (tem 1)', '2 Rough Wood Trunk (tem 3)']],
       [2, false, ['10 Rough Wood Scraps (tem 7)']],
     ])
@@ -51,36 +52,27 @@ describe("the travelers' tasks page", () => {
     expect(holdersLabel(brico.current[1].lines[0].holders)).toMatch(/^Nimbus 1 \([^,]+\)$/)
   })
 
-  test("a task of the tier above the character's level does not show", async () => {
-    // 35660 XP = level 21: T2, but task 9003 asks for level 25
+  test("the level must be within the task's range", async () => {
+    // 35660 XP = level 21: task 9003 asks for level 25
     await db.gamePlayer.updateMany({ data: { skills: { '15': 35660 } } })
+    await db.travelerTask.update({ where: { gameId: 9001 }, data: { maxLevel: 20 } })
     const [brico] = (await taskBoard(userId))!.travelers
-    expect([brico.level, brico.tier]).toEqual([21, 2])
+    expect(brico.level).toBe(21)
     expect(summary(brico.possible)).toEqual([
       [2, false, ['3 Simple Plank (tem 1)', '2 Rough Wood Trunk (tem 3)']],
     ])
   })
 
-  test("the tier is the quests', not the level's: level 25 without the quest is T1", async () => {
-    await db.gamePlayer.updateMany({ data: { completedQuestChainIds: [] } })
+  test('without the required knowledge, only the tasks without a rule', async () => {
+    await db.gamePlayer.updateMany({ data: { acquiredKnowledgeIds: [] } })
     const [brico] = (await taskBoard(userId))!.travelers
-    expect([brico.level, brico.tier]).toEqual([25, 1])
     expect(summary(brico.possible)).toEqual([[1, false, ['5 Rough Plank (tem 50)']]])
   })
 
-  test('the highest tier unlocked counts', async () => {
-    await db.gamePlayer.updateMany({
-      data: { completedQuestChainIds: [8001, 8003, 8002], skills: { '15': 103110 } },
-    })
+  test('a blocking knowledge takes the task out', async () => {
+    await db.gamePlayer.updateMany({ data: { acquiredKnowledgeIds: [7002, 7004] } })
     const [brico] = (await taskBoard(userId))!.travelers
-    expect([brico.level, brico.tier]).toEqual([30, 3])
-  })
-
-  test('a skill no quest unlocks (Hunting) goes by the level', async () => {
-    await db.taskTierUnlock.deleteMany()
-    await db.gamePlayer.updateMany({ data: { completedQuestChainIds: [] } })
-    const [brico] = (await taskBoard(userId))!.travelers
-    expect([brico.level, brico.tier, brico.tierFromQuests]).toEqual([25, 2, false])
+    expect(summary(brico.possible)).toEqual([[1, false, ['5 Rough Plank (tem 50)']]])
   })
 
   test('an account without a character has no board', async () => {
