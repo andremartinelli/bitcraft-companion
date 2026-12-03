@@ -30,6 +30,34 @@ export const GATHERING_PROFESSIONS = ['Fishing', 'Foraging', 'Hunting', 'Mining'
 export const PLANT_VERB = 'Grow'
 
 /**
+ * Where a planting is done in the game (decided 2026-12-03): on the Fertile
+ * Ground paving. The Farming Field and level of the Grow recipes come from a
+ * developer-only knowledge ("The Art of Cheating"), so they never show.
+ */
+export const PLANTING_PLACE = 'plante em Fertile Ground'
+
+/**
+ * Where a recipe is done ("Kiln T3", "Hammer T2", a planting on Fertile
+ * Ground; null when nothing says) and its level (none for a planting)
+ */
+export function whereOf(recipe: {
+  verb: string
+  stationName: string | null
+  stationTier: number | null
+  toolName: string | null
+  toolTier: number | null
+  skillLevel: number | null
+}) {
+  if (recipe.verb === PLANT_VERB) return { place: PLANTING_PLACE, level: null }
+  const place = recipe.stationName
+    ? `${recipe.stationName} T${recipe.stationTier}`
+    : recipe.toolName
+      ? `${recipe.toolName} T${recipe.toolTier}`
+      : null
+  return { place, level: recipe.skillLevel || null }
+}
+
+/**
  * The account's professions first, then the others, keeping the order within
  * each. `gatheringFirst`: within each, the gathering professions first
  */

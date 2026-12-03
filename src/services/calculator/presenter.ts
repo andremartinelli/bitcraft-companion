@@ -11,6 +11,7 @@ import {
   type PlanResult,
   type PlanStep,
 } from '@/services/calculator/production_planner'
+import { PLANT_VERB, PLANTING_PLACE, whereOf } from '@/services/calculator/steps_view'
 import { ANY_PROFESSION, type ItemHolder } from '@/services/inventory/professions'
 
 const EPSILON = 1e-9
@@ -131,7 +132,12 @@ function offerLabel(offer: Purchase) {
 }
 
 function recipeLabel(recipe: GraphRecipe) {
-  const station = recipe.stationName ? ` · ${recipe.stationName} T${recipe.stationTier}` : ''
+  const station =
+    recipe.verb === PLANT_VERB
+      ? ` · ${PLANTING_PLACE}`
+      : recipe.stationName
+        ? ` · ${recipe.stationName} T${recipe.stationTier}`
+        : ''
   return `${recipe.name}${station}`
 }
 
@@ -478,11 +484,7 @@ export function present(
         const recipe = graph.recipes.get(producer.recipeId)
         if (!recipe) return []
         const approx = producer.deterministic ? '' : '≈ '
-        const where = recipe.stationName
-          ? `${recipe.stationName} T${recipe.stationTier}`
-          : recipe.toolName
-            ? `${recipe.toolName} T${recipe.toolTier}`
-            : 'sem estação'
+        const where = whereOf(recipe)
         return [
           {
             id: recipe.id,
@@ -493,8 +495,8 @@ export function present(
             yieldLabel: `rende ${approx}${numberFormat.format(producer.yield)}`,
             /** "Farming Station T1 · Nv 3 · 100 ações" */
             whereLabel: [
-              where,
-              recipe.skillLevel ? `Nv ${recipe.skillLevel}` : null,
+              where.place ?? 'sem estação',
+              where.level ? `Nv ${where.level}` : null,
               `${numberFormat.format(recipe.actionsRequired)} ações`,
             ]
               .filter(Boolean)

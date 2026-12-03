@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { haveTone, isOtherProfession, mineFirst } from '@/services/calculator/steps_view'
+import { haveTone, isOtherProfession, mineFirst, whereOf } from '@/services/calculator/steps_view'
 
 const ALL = ['Fishing', 'Mining']
 
@@ -57,5 +57,34 @@ describe('the color of what they have', () => {
 
   test('nothing to take is complete', () => {
     expect(haveTone(0, 0)).toBe('green')
+  })
+})
+
+describe('whereOf', () => {
+  const recipe = { stationName: null, stationTier: null, toolName: null, toolTier: null }
+  test('a planting is done on Fertile Ground, without the dev-only Farming Field and level', () => {
+    const grow = {
+      ...recipe,
+      verb: 'Grow',
+      stationName: 'Farming Field',
+      stationTier: 1,
+      skillLevel: 1,
+    }
+    expect(whereOf(grow)).toEqual({ place: 'plante em Fertile Ground', level: null })
+  })
+
+  test('a station, else a tool, with the level', () => {
+    expect(
+      whereOf({ ...recipe, verb: 'Fire', stationName: 'Kiln', stationTier: 3, skillLevel: 20 })
+    ).toEqual({
+      place: 'Kiln T3',
+      level: 20,
+    })
+    expect(
+      whereOf({ ...recipe, verb: 'Craft', toolName: 'Hammer', toolTier: 2, skillLevel: 0 })
+    ).toEqual({
+      place: 'Hammer T2',
+      level: null,
+    })
   })
 })

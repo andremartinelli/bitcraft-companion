@@ -29,6 +29,8 @@ import {
   isOtherProfession,
   mineFirst,
   PLANT_VERB,
+  PLANTING_PLACE,
+  whereOf,
   type OtherStepsMode,
   type StepsSetting,
 } from '@/services/calculator/steps_view'
@@ -316,17 +318,14 @@ const KeepWarning = ({ label }: { label: string | null }) =>
 /** Where a step is done: station (or tool) and level; the recipe's name in the tooltip */
 function StepWhere({ step }: { step: Step }) {
   const recipe = step.recipe
+  const where = recipe && whereOf(recipe)
   return (
     <>
-      {recipe && (
+      {recipe && where && (
         <Muted title={recipe.name}>
           {'· '}
-          {recipe.stationName
-            ? `${recipe.stationName} T${recipe.stationTier}`
-            : recipe.toolName
-              ? `${recipe.toolName} T${recipe.toolTier}`
-              : 'sem estação'}
-          {recipe.skillLevel ? ` · Nv ${recipe.skillLevel}` : ''}
+          {where.place ?? 'sem estação'}
+          {where.level ? ` · Nv ${where.level}` : ''}
         </Muted>
       )}
     </>
@@ -520,8 +519,12 @@ function TreeNode({
           <Muted>
             {approx}
             {formatNumber(node.crafts)}× {node.recipe.name}
-            {node.recipe.stationName && ` · ${node.recipe.stationName} T${node.recipe.stationTier}`}
-            {node.recipe.skillName && ` · ${node.recipe.skillName} Nv ${node.recipe.skillLevel}`}
+            {node.recipe.verb === PLANT_VERB
+              ? ` · ${PLANTING_PLACE}`
+              : node.recipe.stationName &&
+                ` · ${node.recipe.stationName} T${node.recipe.stationTier}`}
+            {node.recipe.skillName &&
+              ` · ${node.recipe.skillName}${whereOf(node.recipe).level ? ` Nv ${node.recipe.skillLevel}` : ''}`}
           </Muted>
         ) : (
           node.reasonLabel && (
