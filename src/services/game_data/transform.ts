@@ -94,6 +94,19 @@ const blankToNull = (value: unknown) => (typeof value === 'string' && value !== 
 export const isDeveloperItem = (raw: RawRow) =>
   raw.tag === 'DEVELOPER ITEM' || /you shouldn.?t have/i.test(raw.description ?? '')
 
+/**
+ * "The Art of Cheating" (secondary_knowledge_desc 12345): no player gets it,
+ * so a crafting recipe that requires it is a developer's or a retired one
+ * ("Grow {0}" on the Farming Field, Burn Simple Wood Log into Simple Charcoal).
+ * Matched by id, as the recipes reference it: the import doesn't read the
+ * knowledge table, and 12345 is a placeholder the game data keeps stable.
+ * Left out of the import, so one imported before gets removed_at (decided 2026-12-03).
+ */
+export const CHEATING_KNOWLEDGE_ID = 12345
+
+export const isDeveloperRecipe = (raw: RawRow) =>
+  (raw.required_knowledges ?? []).includes(CHEATING_KNOWLEDGE_ID)
+
 export function toItemRows(items: RawRow[], cargo: RawRow[]): ItemRow[] {
   return [
     ...items
@@ -416,36 +429,38 @@ function requirements(raw: RawRow, kind: RecipeKind | 'extraction') {
 const round = (value: number) => Math.round(value * 1000) / 1000
 
 export function toCraftingRecipeRows(recipes: RawRow[], names: Map<ItemKey, string>): RecipeRow[] {
-  return recipes.map((raw) => {
-    const inputs = (raw.consumed_item_stacks as RawStack[]).map((s) => ({
-      key: stackKey(s),
-      quantity: s.quantity,
-    }))
-    const outputs = (raw.crafted_item_stacks as RawStack[]).map((s) => ({
-      key: stackKey(s),
-      quantity: s.quantity,
-    }))
-    const building = raw.building_requirement ?? null
+  return recipes
+    .filter((raw) => !isDeveloperRecipe(raw))
+    .map((raw) => {
+      const inputs = (raw.consumed_item_stacks as RawStack[]).map((s) => ({
+        key: stackKey(s),
+        quantity: s.quantity,
+      }))
+      const outputs = (raw.crafted_item_stacks as RawStack[]).map((s) => ({
+        key: stackKey(s),
+        quantity: s.quantity,
+      }))
+      const building = raw.building_requirement ?? null
 
-    return {
-      kind: 'crafting' as const,
-      gameId: raw.id,
-      name: resolveRecipeName(raw.name, names.get(outputs[0]?.key), names.get(inputs[0]?.key)),
-      verb: verbOf(raw.name),
-      actionsRequired: raw.actions_required,
-      timePerAction: round(raw.time_requirement),
-      staminaPerAction: round(raw.stamina_requirement),
-      ...requirements(raw, 'crafting'),
-      buildingTypeId: building?.building_type ?? null,
-      buildingTier: building?.tier ?? null,
-      isPassive: Boolean(raw.is_passive),
-      hiddenWithoutKnowledge: Boolean(raw.hide_without_required_knowledge),
-      shards: 0,
-      pavingTier: null,
-      inputs,
-      outputs,
-    }
-  })
+      return {
+        kind: 'crafting' as const,
+        gameId: raw.id,
+        name: resolveRecipeName(raw.name, names.get(outputs[0]?.key), names.get(inputs[0]?.key)),
+        verb: verbOf(raw.name),
+        actionsRequired: raw.actions_required,
+        timePerAction: round(raw.time_requirement),
+        staminaPerAction: round(raw.stamina_requirement),
+        ...requirements(raw, 'crafting'),
+        buildingTypeId: building?.building_type ?? null,
+        buildingTier: building?.tier ?? null,
+        isPassive: Boolean(raw.is_passive),
+        hiddenWithoutKnowledge: Boolean(raw.hide_without_required_knowledge),
+        shards: 0,
+        pavingTier: null,
+        inputs,
+        outputs,
+      }
+    })
 }
 
 export function toConstructionRecipeRows(

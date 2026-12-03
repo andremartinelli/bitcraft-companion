@@ -46,6 +46,19 @@ describe('game data transform', () => {
     ])
   })
 
+  test('leaves out the crafting recipes that require "The Art of Cheating"', () => {
+    const [recipe] = fixtureTables().crafting_recipe_desc
+    const rows = toCraftingRecipeRows(
+      [
+        { ...recipe, id: 1, required_knowledges: [12345] },
+        { ...recipe, id: 2, required_knowledges: [1259124032] },
+        { ...recipe, id: 3, required_knowledges: [] },
+      ],
+      new Map()
+    )
+    expect(rows.map((row) => row.gameId)).toEqual([2, 3])
+  })
+
   test('stops on a recipe with two skill requirements', () => {
     const [recipe] = fixtureTables().crafting_recipe_desc
     recipe.level_requirements.push({ skill_id: 3, level: 1 })
