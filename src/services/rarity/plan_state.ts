@@ -97,7 +97,7 @@ const neededAt = (ladder: Ladder, index: number, target: number) => Math.min(tar
 /** What differs at this rung, without the keep/scrap/Recraft line */
 function rungBody(ladder: Ladder, index: number, target: number, strategy: Strategy): string[] {
   const below = material(ladder.tiers[Math.max(index - 1, 0)])
-  if (index === 0) return [`Fabrique. No ${material(ladder.tiers[0])} toda peça sai Comum: todas sobem para o degrau 2.`]
+  if (index === 0) return [`Fabrique. No T${ladder.tiers[0].tier} toda peça sai Comum: todas sobem para o degrau 2.`]
   if (index < ladder.tiers.length - 1) {
     return strategy === 'final'
       ? [`Fabrique a partir das ${below}. Todas sobem, qualquer raridade: não desmanche aqui.`]

@@ -474,7 +474,7 @@ async function rungsOf(goal: RarityGoal, noun: 'ferramenta' | 'peça'): Promise<
       same && counts.length ? [counts[0].recrafts, counts[0].scraps] : [recrafts, scraps]
     return {
       tier,
-      name: first.piece.ladder.tiers[first.at].name,
+      name: first.piece.ladder.tiers[first.at].name.split(' ')[0],
       itemIds: having.map(({ piece, at }) => piece.ladder.tiers[at].pieces[0]),
       rule: rungRule(first.piece.ladder, first.at, goal.rarity, goal.strategy),
       numbers:

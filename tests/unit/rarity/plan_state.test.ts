@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vitest'
 import { buildLadder } from '@/services/rarity/ladder'
-import { addBatch, batchTargets, clearWinner, goalLine, howTo, rungRule } from '@/services/rarity/plan_state'
+import {
+  addBatch,
+  batchTargets,
+  clearWinner,
+  goalLine,
+  howTo,
+  rungRule,
+} from '@/services/rarity/plan_state'
 import { emptyState } from '@/services/calculator/state_params'
 import { piece, solvent, wovenShorts } from './fixtures'
 
@@ -67,7 +74,9 @@ describe('texts', () => {
   })
 
   test('the rule of each rung', () => {
-    expect(rungRule(ladder, 0, 2, 'ladder')[0]).toContain('todas sobem')
+    expect(rungRule(ladder, 0, 2, 'ladder')[0]).toBe(
+      'Fabrique. No T1 toda peça sai Comum: todas sobem para o degrau 2.'
+    )
     const mid = rungRule(ladder, 1, 2, 'ladder').join('\n')
     expect(mid).toMatch(/só sobe a que sair Incomum/i)
     expect(mid).toContain('Recraft')

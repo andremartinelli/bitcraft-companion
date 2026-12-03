@@ -669,12 +669,16 @@ export function CalculatorResult({
       gatheringFirst
     )
   const collapsed = (skill: string | null) => mode === 'collapse' && other(skill)
+  const rungItems = new Set(byRung?.rungs.flatMap((r) => r.itemIds))
+  const inRung = (step: Step) => rungItems.has(step.itemId)
   /** What "Esconder" leaves out that is still to do: said, so the plan doesn't look complete */
   const hiddenCount =
     mode === 'hide'
       ? panel.professions
           .filter((group) => other(group.skill))
           .flatMap((group) => group.entries)
+          // "Por degrau": the rung steps are the plan's goal, always shown
+          .filter((entry) => entry.kind === 'material' || !(view === 'rung' && inRung(entry.step)))
           .filter((entry) => (entry.kind === 'material' ? !entry.row.complete : !entry.step.done))
           .length
       : 0
@@ -711,9 +715,9 @@ export function CalculatorResult({
       )
     })
 
-  const renderGather = () => (
+  const renderGather = (prep = false) => (
     <RoundBox
-      title="Rodada 1 · Coletar"
+      title={`${prep ? 'Preparar · ' : ''}Rodada 1 · Coletar`}
       count={
         panel.gathered.length
           ? `${panel.materialsDone} de ${panel.gathered.length} completas`
@@ -863,7 +867,7 @@ export function CalculatorResult({
 
           {view === 'rung' && byRung ? (
             <>
-              {renderGather()}
+              {renderGather(true)}
               {renderCrafts(byRung.prepRounds, true)}
               {byRung.rungs.map((rung, i) =>
                 // A rung with nothing to craft at its tier is left out
