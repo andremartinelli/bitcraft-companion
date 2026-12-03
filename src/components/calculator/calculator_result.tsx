@@ -30,7 +30,6 @@ import {
   mineFirst,
   PLANT_VERB,
   PLANTING_PLACE,
-  whereOf,
   type OtherStepsMode,
   type StepsSetting,
 } from '@/services/calculator/steps_view'
@@ -318,7 +317,7 @@ const KeepWarning = ({ label }: { label: string | null }) =>
 /** Where a step is done: station (or tool) and level; the recipe's name in the tooltip */
 function StepWhere({ step }: { step: Step }) {
   const recipe = step.recipe
-  const where = recipe && whereOf(recipe)
+  const where = step.where
   return (
     <>
       {recipe && where && (
@@ -519,12 +518,12 @@ function TreeNode({
           <Muted>
             {approx}
             {formatNumber(node.crafts)}× {node.recipe.name}
-            {node.recipe.verb === PLANT_VERB
+            {node.where?.fertileGround
               ? ` · ${PLANTING_PLACE}`
               : node.recipe.stationName &&
                 ` · ${node.recipe.stationName} T${node.recipe.stationTier}`}
             {node.recipe.skillName &&
-              ` · ${node.recipe.skillName}${whereOf(node.recipe).level ? ` Nv ${node.recipe.skillLevel}` : ''}`}
+              ` · ${node.recipe.skillName}${node.where?.fertileGround ? '' : ` Nv ${node.recipe.skillLevel}`}`}
           </Muted>
         ) : (
           node.reasonLabel && (

@@ -62,29 +62,27 @@ describe('the color of what they have', () => {
 
 describe('whereOf', () => {
   const recipe = { stationName: null, stationTier: null, toolName: null, toolTier: null }
-  test('a planting is done on Fertile Ground, without the dev-only Farming Field and level', () => {
-    const grow = {
-      ...recipe,
-      verb: 'Grow',
-      stationName: 'Farming Field',
-      stationTier: 1,
-      skillLevel: 1,
-    }
-    expect(whereOf(grow)).toEqual({ place: 'plante em Fertile Ground', level: null })
+  const field = { ...recipe, stationName: 'Farming Field', stationTier: 1, skillLevel: 1 }
+
+  test("a crop's planting is on Fertile Ground, without the dev-only Farming Field and level", () => {
+    expect(whereOf(field, true)).toEqual({
+      place: 'plante em Fertile Ground',
+      level: null,
+      fertileGround: true,
+    })
   })
 
-  test('a station, else a tool, with the level', () => {
-    expect(
-      whereOf({ ...recipe, verb: 'Fire', stationName: 'Kiln', stationTier: 3, skillLevel: 20 })
-    ).toEqual({
+  test('a rice seedling, like any other recipe: its station, else a tool, with the level', () => {
+    expect(whereOf(field)).toEqual({ place: 'Farming Field T1', level: 1, fertileGround: false })
+    expect(whereOf({ ...recipe, stationName: 'Kiln', stationTier: 3, skillLevel: 20 })).toEqual({
       place: 'Kiln T3',
       level: 20,
+      fertileGround: false,
     })
-    expect(
-      whereOf({ ...recipe, verb: 'Craft', toolName: 'Hammer', toolTier: 2, skillLevel: 0 })
-    ).toEqual({
+    expect(whereOf({ ...recipe, toolName: 'Hammer', toolTier: 2, skillLevel: 0 })).toEqual({
       place: 'Hammer T2',
       level: null,
+      fertileGround: false,
     })
   })
 })

@@ -59,6 +59,9 @@ const S_PLANT = 7
 const S_FILAMENT = 8
 const CATALYST = 9
 const S_CATALYST = 10
+const RICE_SEED = 11
+const RICE_SEEDLING = 12
+const WATER = 13
 
 const graph = new RecipeGraph(
   new Map([
@@ -72,6 +75,9 @@ const graph = new RecipeGraph(
     [S_FILAMENT, item(S_FILAMENT, 'Simple Wispweave Filament', 2)],
     [CATALYST, item(CATALYST, 'Basic Chemical Catalyst', 1)],
     [S_CATALYST, item(S_CATALYST, 'Simple Chemical Catalyst', 2)],
+    [RICE_SEED, item(RICE_SEED, 'Basic Tropical Rice Seeds', 1, 'Grain Seeds')],
+    [RICE_SEEDLING, item(RICE_SEEDLING, 'Basic Tropical Rice Seedling', 1, 'Grain Seedling')],
+    [WATER, item(WATER, 'Water Bucket', 1, 'Water')],
   ]),
   new Map([
     [
@@ -102,6 +108,17 @@ const graph = new RecipeGraph(
     [78, recipe(78, 'Grow Basic Wispweave Seeds', [[B_PLANT, 1]], true)],
     [80, recipe(80, 'Craft Basic Chemical Catalyst', [[B_SEED, 10]])],
     [81, recipe(81, 'Craft Simple Chemical Catalyst', [[S_SEED, 10]])],
+    [
+      90,
+      {
+        ...recipe(90, 'Grow Basic Tropical Rice Seedling', [
+          [RICE_SEED, 1],
+          [WATER, 1],
+        ]),
+        stationName: 'Farming Field',
+        stationTier: 1,
+      },
+    ],
     [
       162,
       recipe(
@@ -141,6 +158,7 @@ const graph = new RecipeGraph(
     [B_SEED, [made(77, 1.6, false), made(78, 3)]],
     [CATALYST, [made(80, 1)]],
     [S_CATALYST, [made(81, 1)]],
+    [RICE_SEEDLING, [made(90, 1)]],
     [S_PLANT, [made(162, 1), made(163, 1)]],
     [S_FILAMENT, [made(164, 5, false)]],
     [S_SEED, [made(164, 1.6, false), made(4936, 1)]],
@@ -148,8 +166,10 @@ const graph = new RecipeGraph(
   new Map([
     [WILD, 'Foraging'],
     [FERTILIZER, 'Foraging'],
+    [RICE_SEED, 'Foraging'],
+    [WATER, 'Foraging'],
   ]),
-  new Set([WILD, FERTILIZER])
+  new Set([WILD, FERTILIZER, RICE_SEED, WATER])
 )
 
 const nodes = (trees: PlanNode[]): PlanNode[] =>
@@ -388,5 +408,22 @@ describe('seeds an ingredient takes, multiplied on the farm (farmSeeds)', () => 
     const result = plan(graph, state, farmed)
     expect(result.steps.map((s) => s.recipeId)).toContain(4936)
     expect(result.farms.map((f) => f.seedId)).toEqual([B_SEED])
+  })
+})
+
+describe('where a planting is done', () => {
+  test('a crop on Fertile Ground; a rice seedling at its Farming Field', () => {
+    const state = {
+      ...emptyState(),
+      targets: [
+        { itemId: B_FILAMENT, quantity: 10 },
+        { itemId: RICE_SEEDLING, quantity: 1 },
+      ],
+    }
+    const panel = present(graph, state, plan(graph, state))
+    const whereOf = (itemId: number) =>
+      panel.rounds.flatMap((r) => r.steps).find((s) => s.itemId === itemId)!.where
+    expect(whereOf(B_PLANT)).toMatchObject({ place: 'plante em Fertile Ground', level: null })
+    expect(whereOf(RICE_SEEDLING)).toMatchObject({ place: 'Farming Field T1', level: 1 })
   })
 })

@@ -89,6 +89,7 @@ export interface PresentedNode {
   recipe: GraphRecipe | null
   /** Recipe dropdown: automatic, raw material, then each recipe */
   options: { value: string; label: string; selected: boolean }[]
+  where: ReturnType<typeof whereOf> | null
   /** The value typed by hand, for the "já tenho" input */
   owned: number | null
   /** Where the quantity taken from "já tenho" came from */
@@ -133,13 +134,12 @@ function offerLabel(offer: Purchase) {
   return `${offer.traveler}: ${price}${asks.length ? ` · exige ${asks.join(' e ')}` : ''}`
 }
 
-function recipeLabel(recipe: GraphRecipe) {
-  const station =
-    recipe.verb === PLANT_VERB
-      ? ` · ${PLANTING_PLACE}`
-      : recipe.stationName
-        ? ` · ${recipe.stationName} T${recipe.stationTier}`
-        : ''
+function recipeLabel(recipe: GraphRecipe, fertileGround: boolean) {
+  const station = fertileGround
+    ? ` · ${PLANTING_PLACE}`
+    : recipe.stationName
+      ? ` · ${recipe.stationName} T${recipe.stationTier}`
+      : ''
   return `${recipe.name}${station}`
 }
 
@@ -154,6 +154,10 @@ export function present(
   extras: PresentOptions = {}
 ) {
   const item = (id: number) => graph.items.get(id) ?? unknownItem(id)
+  /** A crop's planting: a Grow that takes fertilizer (a rice seedling takes none: Farming Field) */
+  const onFertileGround = (recipe: GraphRecipe) =>
+    recipe.verb === PLANT_VERB &&
+    recipe.inputs.some((i) => graph.items.get(i.itemId)?.tag === 'Fertilizer')
   const sources = extras.sources ?? {}
   const totals = extras.inventoryTotals ?? null
   const holders = extras.holders ?? null
@@ -535,7 +539,7 @@ export function present(
         const recipe = graph.recipes.get(producer.recipeId)
         if (!recipe) return []
         const approx = producer.deterministic ? '' : '≈ '
-        const where = whereOf(recipe)
+        const where = whereOf(recipe, onFertileGround(recipe))
         return [
           {
             id: recipe.id,
@@ -566,6 +570,8 @@ export function present(
       ...s,
       item: item(s.itemId),
       recipe: graph.recipes.get(s.recipeId) ?? null,
+      /** Station (or tool) and level; a crop's planting, on Fertile Ground */
+      where: recipe ? whereOf(recipe, onFertileGround(recipe)) : null,
       recipes: recipesOf(s),
       wholeCrafts: wholeCrafts(s.crafts),
       wholeReadyCrafts: wholeCrafts(s.readyCrafts),
@@ -727,11 +733,12 @@ export function present(
         if (recipe)
           options.push({
             value: String(recipeId),
-            label: recipeLabel(recipe),
+            label: recipeLabel(recipe, onFertileGround(recipe)),
             selected: choice === String(recipeId),
           })
       }
     }
+    const nodeRecipe = n.recipeId ? graph.recipes.get(n.recipeId) : undefined
     return {
       item: item(n.itemId),
       needed: n.needed,
@@ -742,6 +749,7 @@ export function present(
       reason: n.reason,
       reasonLabel: n.reason ? REASONS[n.reason] : null,
       recipe: n.recipeId ? (graph.recipes.get(n.recipeId) ?? null) : null,
+      where: nodeRecipe ? whereOf(nodeRecipe, onFertileGround(nodeRecipe)) : null,
       options,
       owned: state.owned[n.itemId] ?? null,
       ownedSource: sources[n.itemId] ?? (state.owned[n.itemId] !== undefined ? 'manual' : null),
