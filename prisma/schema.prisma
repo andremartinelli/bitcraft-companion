@@ -597,8 +597,8 @@ enum RarityStrategy {
 /// A plan made by the rarity calculator ("Criar plano" on /rarity): what "Mais um lote" simulates
 /// again, so every batch comes from the same run even after the inventory changes
 model PlanRarityGoal {
-  planId         Int               @id @map("plan_id")
-  plan           Plan              @relation(fields: [planId], references: [id], onDelete: Cascade)
+  planId         Int            @id @map("plan_id")
+  plan           Plan           @relation(fields: [planId], references: [id], onDelete: Cascade)
   /// Index in services/rarity/ladder's RARITIES (2: Rare)
   rarity         Int
   strategy       RarityStrategy
@@ -606,12 +606,13 @@ model PlanRarityGoal {
   chance         Int
   /// A quick plan of rarity (services/plans/quick_plans: "tools", "leather"...), its tier and,
   /// for metal, its style; null for a single piece
-  quickPlan      String?           @map("quick_plan") @db.VarChar(20)
-  quickPlanTier  Int?              @map("quick_plan_tier")
-  quickPlanStyle String?           @map("quick_plan_style") @db.VarChar(20)
-  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  quickPlan      String?        @map("quick_plan") @db.VarChar(20)
+  quickPlanTier  Int?           @map("quick_plan_tier")
+  quickPlanStyle String?        @map("quick_plan_style") @db.VarChar(20)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  pieces PlanRarityPiece[]
+  pieces       PlanRarityPiece[]
+  batchHistory PlanRarityBatch[]
 
   @@map("plan_rarity_goals")
 }
@@ -633,6 +634,18 @@ model PlanRarityPiece {
   @@id([planId, itemId])
   @@index([itemId])
   @@map("plan_rarity_pieces")
+}
+
+/// One "Mais um lote": which pieces it moved, so "Voltar um lote" can reverse the last one
+model PlanRarityBatch {
+  id        Int            @id @default(autoincrement())
+  planId    Int            @map("plan_id")
+  goal      PlanRarityGoal @relation(fields: [planId], references: [planId], onDelete: Cascade)
+  itemIds   Int[]          @map("item_ids")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([planId])
+  @@map("plan_rarity_batches")
 }
 
 /// "Todos do grupo" on the plan: whoever is in the group sees and edits it, including people who join later

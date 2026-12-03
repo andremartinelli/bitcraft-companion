@@ -1,13 +1,15 @@
+import { readFileSync, readdirSync } from 'node:fs'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { db } from '@/lib/db'
 import { findPlan, toCalculatorState } from '@/models/plan'
-import { saveRarityBatch, setRarityPieceDone } from '@/models/plan_rarity_goal'
+import { saveRarityBatch, setRarityPieceDone, undoRarityBatchRow } from '@/models/plan_rarity_goal'
 import { calculate } from '@/services/calculator/calculate'
 import {
   addRarityBatch,
   createRarityPlan,
   rarityGoalSummary,
   rarityPage,
+  undoRarityBatch,
 } from '@/services/rarity/rarity_calculator'
 import { importTables, withWovenShorts } from '../../helpers/game_data'
 
@@ -165,5 +167,113 @@ describe('rarity calculator', () => {
         chance: 90,
       })
     ).toEqual({ error: 'Esse item não chega a essa raridade.' })
+  })
+
+  describe('undo', () => {
+    async function planOf(subject: Parameters<typeof createRarityPlan>[1]['subject']) {
+      const created = await createRarityPlan(userId, {
+        subject,
+        rarity: 2,
+        strategy: 'final',
+        chance: 90,
+      })
+      if (!('planId' in created)) throw new Error(created.error)
+      return created.planId
+    }
+    const historyOf = (planId: number) =>
+      db.planRarityBatch.findMany({ where: { planId }, orderBy: { id: 'asc' } })
+    const batchesOf = async (planId: number) =>
+      (await db.planRarityPiece.findMany({ where: { planId }, orderBy: { itemId: 'asc' } })).map(
+        (p) => p.batches
+      )
+
+    test('add a batch, then undo: back to the state after creation', async () => {
+      const planId = await planOf({ itemId: await idOf(9126) })
+      const first = await targetsOf(planId)
+      const notes = (await findPlan(planId))!.notes
+      expect(await addRarityBatch((await findPlan(planId))!, userId)).toBeNull()
+      expect(await historyOf(planId)).toHaveLength(1)
+
+      expect(await undoRarityBatch((await findPlan(planId))!, userId)).toBeNull()
+      expect(await targetsOf(planId)).toEqual(first)
+      expect((await findPlan(planId))!.notes).toBe(notes)
+      expect(await batchesOf(planId)).toEqual([1])
+      expect(await historyOf(planId)).toEqual([])
+    })
+
+    test('two batches, two undos, then nothing to undo', async () => {
+      const planId = await planOf({ itemId: await idOf(9126) })
+      const first = await targetsOf(planId)
+      await addRarityBatch((await findPlan(planId))!, userId)
+      await addRarityBatch((await findPlan(planId))!, userId)
+      expect(await batchesOf(planId)).toEqual([3])
+      expect(await undoRarityBatch((await findPlan(planId))!, userId)).toBeNull()
+      expect(await batchesOf(planId)).toEqual([2])
+      expect(await undoRarityBatch((await findPlan(planId))!, userId)).toBeNull()
+      expect(await batchesOf(planId)).toEqual([1])
+      expect(await targetsOf(planId)).toEqual(first)
+      expect(await undoRarityBatch((await findPlan(planId))!, userId)).toBe(
+        'Este plano não tem lote para voltar.'
+      )
+    })
+
+    test('a piece marked "já saiu" goes back too and stays done', async () => {
+      await importTables(withWovenShorts(undefined, { withShirt: true }))
+      const planId = await planOf({ set: { key: 'cloth', tier: 3, style: 'Plated' } })
+      await addRarityBatch((await findPlan(planId))!, userId)
+      await addRarityBatch((await findPlan(planId))!, userId)
+      const shorts = (
+        await db.planRarityPiece.findMany({ where: { planId }, orderBy: { itemId: 'asc' } })
+      )[0]
+      await setRarityPieceDone(planId, shorts.itemId, true)
+      expect(await undoRarityBatch((await findPlan(planId))!, userId)).toBeNull()
+      const pieces = await db.planRarityPiece.findMany({
+        where: { planId },
+        orderBy: { itemId: 'asc' },
+      })
+      expect(pieces.map((p) => [p.batches, p.done])).toEqual([
+        [2, true],
+        [2, false],
+      ])
+    })
+
+    test('a target edited down to 1 after the batch is dropped, no error', async () => {
+      const planId = await planOf({ itemId: await idOf(9126) })
+      await addRarityBatch((await findPlan(planId))!, userId)
+      await db.planItem.updateMany({ where: { planId }, data: { quantity: 1 } })
+      expect(await undoRarityBatch((await findPlan(planId))!, userId)).toBeNull()
+      expect(await batchesOf(planId)).toEqual([1])
+    })
+
+    test('the same row undone twice: the second loses the race', async () => {
+      const planId = await planOf({ itemId: await idOf(9126) })
+      await addRarityBatch((await findPlan(planId))!, userId)
+      const row = (await historyOf(planId))[0]
+      const state = toCalculatorState((await findPlan(planId))!)
+      const batches = new Map([[row.itemIds[0], 2]])
+      expect(await undoRarityBatchRow(planId, row, batches, state, userId)).toBe(true)
+      expect(await undoRarityBatchRow(planId, row, batches, state, userId)).toBe(false)
+    })
+
+    test('the backfill rebuilds the history of plans from before the table', async () => {
+      const planId = await planOf({ itemId: await idOf(9126) })
+      const [a, b, c] = (await db.item.findMany({ orderBy: { id: 'asc' }, take: 3 })).map(
+        (i) => i.id
+      )
+      await db.planRarityPiece.deleteMany({ where: { planId } })
+      for (const [itemId, batches] of [
+        [a, 3],
+        [b, 3],
+        [c, 2],
+      ])
+        await db.planRarityPiece.create({ data: { planId, itemId, batches, startingScrap: [] } })
+      const dir = readdirSync('prisma/migrations').find((d) => d.endsWith('_plan_rarity_batches'))!
+      const sql = readFileSync(`prisma/migrations/${dir}/migration.sql`, 'utf8')
+      await db.$executeRawUnsafe(sql.split('-- Backfill')[1])
+      expect((await historyOf(planId)).map((r) => r.itemIds)).toEqual([
+        [a, b, c],
+        [a, b],
+      ])
+    })
   })
 })

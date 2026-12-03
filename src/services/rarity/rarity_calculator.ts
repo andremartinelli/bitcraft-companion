@@ -1,5 +1,11 @@
 import { insertPlan, toCalculatorState, type PlanWithState } from '@/models/plan'
-import { findRarityGoal, saveRarityBatch, type RarityGoal } from '@/models/plan_rarity_goal'
+import {
+  findRarityGoal,
+  lastRarityBatch,
+  saveRarityBatch,
+  undoRarityBatchRow,
+  type RarityGoal,
+} from '@/models/plan_rarity_goal'
 import { findLadder } from '@/models/rarity_ladder'
 import { withRecipeChoices } from '@/models/user_recipe_choice'
 import { calculate } from '@/services/calculator/calculate'
@@ -503,4 +509,62 @@ export async function addRarityBatch(
     : undefined
   const saved = await saveRarityBatch(plan.id, adding, checked.state, userId, notes)
   return saved ? null : 'Outro lote acabou de entrar neste plano.'
+}
+
+/**
+ * "Voltar um lote": reverses the last "Mais um lote" row, taking each piece it
+ * moved (done or not) one batch down. The message to show, or null once it saved.
+ */
+export async function undoRarityBatch(
+  plan: Pick<PlanWithState, 'id' | 'notes' | 'items' | 'buildings' | 'choices' | 'ownedItems'>,
+  userId: number
+): Promise<string | null> {
+  const [goal, row] = await Promise.all([findRarityGoal(plan.id), lastRarityBatch(plan.id)])
+  if (!goal?.pieces.length || !row) return 'Este plano não tem lote para voltar.'
+  const ladders = await Promise.all(goal.pieces.map((p) => findLadder(p.itemId)))
+  if (ladders.some((ladder) => !ladder)) return 'Uma das peças não existe mais no jogo.'
+  const report = strategyReport(
+    goal.pieces.map((p, index) => ({ ladder: ladders[index]!, startingScrap: p.startingScrap })),
+    goal.rarity,
+    goal.strategy,
+    goal.chance
+  )
+  if (report.tooUnlikely)
+    return 'Essa estratégia ficou improvável demais com os dados do jogo de agora.'
+
+  let state = toCalculatorState(plan)
+  const taking = new Map<number, number>()
+  goal.pieces.forEach((p, index) => {
+    if (!row.itemIds.includes(p.itemId)) return
+    const [current, previous] = [
+      report.pieces[index].batches[p.batches - 1],
+      report.pieces[index].batches[p.batches - 2],
+    ]
+    if (!current || !previous) return
+    state = addBatch(
+      state,
+      report.pieces[index].ladder,
+      report.pieces[index].solventIds,
+      current,
+      previous
+    )
+    taking.set(p.itemId, p.batches)
+  })
+  // A row whose pieces are all at batch 1 (the simulation changed): nothing can go back
+  if (!taking.size) return 'Este plano não tem lote para voltar.'
+
+  const checked = validateState(state)
+  if (checked.errors.length) return checked.errors.join(' ')
+  // The goal line moves back to the furthest batch left; notes the owner rewrote stay as they are
+  const furthest = Math.max(...goal.pieces.map((p) => p.batches))
+  const after = Math.max(
+    ...goal.pieces.map((p) => (taking.has(p.itemId) ? p.batches - 1 : p.batches))
+  )
+  const name = goalName(goal)
+  const before = lineOf(name, report, goal.rarity, furthest)
+  const notes = plan.notes?.includes(before)
+    ? plan.notes.replace(before, lineOf(name, report, goal.rarity, after))
+    : undefined
+  const saved = await undoRarityBatchRow(plan.id, row, taking, checked.state, userId, notes)
+  return saved ? null : 'Outro lote acabou de mudar neste plano.'
 }
