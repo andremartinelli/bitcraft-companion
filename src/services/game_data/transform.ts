@@ -95,6 +95,57 @@ const blankToNull = (value: unknown) => (typeof value === 'string' && value !== 
 export const isDeveloperItem = (raw: RawRow) =>
   raw.tag === 'DEVELOPER ITEM' || /you shouldn.?t have/i.test(raw.description ?? '')
 
+/**
+ * "The Art of Cheating" (secondary_knowledge_desc 12345): no player gets it,
+ * so a crafting or construction recipe or a shop offer that requires it is a
+ * developer's or a retired one (Burn Simple Wood Log into Simple Charcoal, the
+ * "Grow {0}" on the Farming Field, the Rough Kiln). Matched by id, as the recipes reference it: the import doesn't read
+ * the knowledge table, and 12345 is a placeholder the game data keeps stable.
+ * Left out of the import, so one imported before gets removed_at (decided
+ * 2026-12-03). The retired "Grow" from seeds become plantings (below).
+ */
+export const CHEATING_KNOWLEDGE_ID = 12345
+
+export const isDeveloperRecipe = (raw: RawRow) =>
+  (raw.required_knowledges ?? []).includes(CHEATING_KNOWLEDGE_ID)
+
+/**
+ * Planting on Fertile Ground (decided 2026-12-03). In 1.0 Embergrain, Starbulb
+ * and Wispweave grow in the world, and their "Grow {0}" on the Farming Field
+ * are retired; the game data has no recipe for the new planting. Each retired
+ * "Grow" from seeds (wild seeds too) becomes one with the numbers of a fan
+ * guide, lavendell.town/guides/content/farming.md (read 2026-12-03; adjust
+ * here by hand if the game changes): 5 seeds + 3 fertilizer of the tier +
+ * 1 Water Bucket → 5 plants of the tier. The empty bucket comes back; what the
+ * planting takes is the water. No building: Fertile Ground is paved once
+ * (1 Basic Fertilizer per tile). Same game id, so choices of it still hold.
+ */
+export const PLANTING = { seeds: 5, fertilizer: 3, waterBuckets: 1, plants: 5 }
+const WATER_BUCKET_ID = 11007
+
+function plantingOf(raw: RawRow, names: Map<ItemKey, string>): RawRow | null {
+  if (raw.name !== 'Grow {0}') return null
+  const stacks = raw.consumed_item_stacks as RawStack[]
+  const named = (suffix: string) => stacks.find((s) => names.get(stackKey(s))?.endsWith(suffix))
+  const seeds = named(' Seeds')
+  const fertilizer = named(' Fertilizer')
+  if (!seeds || !fertilizer) return null
+  return {
+    ...raw,
+    building_requirement: null,
+    hide_without_required_knowledge: false,
+    consumed_item_stacks: [
+      { ...seeds, quantity: PLANTING.seeds },
+      { ...fertilizer, quantity: PLANTING.fertilizer },
+      { item_id: WATER_BUCKET_ID, item_type: 'Item', quantity: PLANTING.waterBuckets },
+    ],
+    crafted_item_stacks: (raw.crafted_item_stacks as RawStack[]).map((s) => ({
+      ...s,
+      quantity: PLANTING.plants,
+    })),
+  }
+}
+
 export function toItemRows(items: RawRow[], cargo: RawRow[]): ItemRow[] {
   return [
     ...items
@@ -222,6 +273,7 @@ export interface TravelerTradeRow {
  */
 export function toTravelerTradeRows(orders: RawRow[]): TravelerTradeRow[] {
   return orders.flatMap((raw) => {
+    if (isDeveloperRecipe(raw)) return []
     if (
       typeof raw.id !== 'number' ||
       !Array.isArray(raw.offer_items) ||
@@ -426,65 +478,83 @@ function requirements(raw: RawRow, kind: RecipeKind | 'extraction') {
 const round = (value: number) => Math.round(value * 1000) / 1000
 
 export function toCraftingRecipeRows(recipes: RawRow[], names: Map<ItemKey, string>): RecipeRow[] {
-  return recipes.map((raw) => {
-    const inputs = (raw.consumed_item_stacks as RawStack[]).map((s) => ({
-      key: stackKey(s),
-      quantity: s.quantity,
-    }))
-    const outputs = (raw.crafted_item_stacks as RawStack[]).map((s) => ({
-      key: stackKey(s),
-      quantity: s.quantity,
-    }))
-    const building = raw.building_requirement ?? null
+  return recipes
+    .flatMap((recipe) => {
+      if (!isDeveloperRecipe(recipe)) return [recipe]
+      const planting = plantingOf(recipe, names)
+      return planting ? [planting] : []
+    })
+    .map((raw) => {
+      const inputs = (raw.consumed_item_stacks as RawStack[]).map((s) => ({
+        key: stackKey(s),
+        quantity: s.quantity,
+      }))
+      const outputs = (raw.crafted_item_stacks as RawStack[]).map((s) => ({
+        key: stackKey(s),
+        quantity: s.quantity,
+      }))
+      const building = raw.building_requirement ?? null
 
-    return {
-      kind: 'crafting' as const,
-      gameId: raw.id,
-      name: resolveRecipeName(raw.name, names.get(outputs[0]?.key), names.get(inputs[0]?.key)),
-      verb: verbOf(raw.name),
-      actionsRequired: raw.actions_required,
-      timePerAction: round(raw.time_requirement),
-      staminaPerAction: round(raw.stamina_requirement),
-      ...requirements(raw, 'crafting'),
-      buildingTypeId: building?.building_type ?? null,
-      buildingTier: building?.tier ?? null,
-      isPassive: Boolean(raw.is_passive),
-      hiddenWithoutKnowledge: Boolean(raw.hide_without_required_knowledge),
-      shards: 0,
-      pavingTier: null,
-      inputs,
-      outputs,
-    }
-  })
+      return {
+        kind: 'crafting' as const,
+        gameId: raw.id,
+        name: resolveRecipeName(raw.name, names.get(outputs[0]?.key), names.get(inputs[0]?.key)),
+        verb: verbOf(raw.name),
+        actionsRequired: raw.actions_required,
+        timePerAction: round(raw.time_requirement),
+        staminaPerAction: round(raw.stamina_requirement),
+        ...requirements(raw, 'crafting'),
+        buildingTypeId: building?.building_type ?? null,
+        buildingTier: building?.tier ?? null,
+        isPassive: Boolean(raw.is_passive),
+        hiddenWithoutKnowledge: Boolean(raw.hide_without_required_knowledge),
+        shards: 0,
+        pavingTier: null,
+        inputs,
+        outputs,
+      }
+    })
 }
+
+/**
+ * The one exception: the Farming Field (building 1031) requires the knowledge
+ * too, yet players build it, for the Tropical Rice seedlings ("fields only make
+ * rice seedlings now", lavendell.town/guides/content/farming.md, read
+ * 2026-12-03). Its other kinds (rows, Large, Ancient...) stay out.
+ */
+const FARMING_FIELD_BUILDING_ID = 1031
 
 export function toConstructionRecipeRows(
   recipes: RawRow[],
   buildingNames: Map<number, string>
 ): RecipeRow[] {
-  return recipes.map((raw) => {
-    const stacks = [
-      ...(raw.consumed_item_stacks ?? []),
-      ...(raw.consumed_cargo_stacks ?? []),
-    ] as RawStack[]
+  return recipes
+    .filter(
+      (raw) => !isDeveloperRecipe(raw) || raw.building_description_id === FARMING_FIELD_BUILDING_ID
+    )
+    .map((raw) => {
+      const stacks = [
+        ...(raw.consumed_item_stacks ?? []),
+        ...(raw.consumed_cargo_stacks ?? []),
+      ] as RawStack[]
 
-    return {
-      kind: 'construction' as const,
-      gameId: raw.id,
-      name: buildingNames.get(raw.building_description_id) ?? raw.name,
-      verb: 'Build',
-      actionsRequired: raw.actions_required,
-      timePerAction: round(raw.time_requirement),
-      staminaPerAction: round(raw.stamina_requirement),
-      ...requirements(raw, 'construction'),
-      buildingTypeId: null,
-      buildingTier: null,
-      isPassive: false,
-      hiddenWithoutKnowledge: false,
-      shards: raw.consumed_shards ?? 0,
-      pavingTier: raw.required_paving_tier ?? null,
-      inputs: stacks.map((s) => ({ key: stackKey(s), quantity: s.quantity })),
-      outputs: [],
-    }
-  })
+      return {
+        kind: 'construction' as const,
+        gameId: raw.id,
+        name: buildingNames.get(raw.building_description_id) ?? raw.name,
+        verb: 'Build',
+        actionsRequired: raw.actions_required,
+        timePerAction: round(raw.time_requirement),
+        staminaPerAction: round(raw.stamina_requirement),
+        ...requirements(raw, 'construction'),
+        buildingTypeId: null,
+        buildingTier: null,
+        isPassive: false,
+        hiddenWithoutKnowledge: false,
+        shards: raw.consumed_shards ?? 0,
+        pavingTier: raw.required_paving_tier ?? null,
+        inputs: stacks.map((s) => ({ key: stackKey(s), quantity: s.quantity })),
+        outputs: [],
+      }
+    })
 }
