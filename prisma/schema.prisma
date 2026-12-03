@@ -32,6 +32,15 @@ enum OtherStepsMode {
   @@map("other_steps_mode")
 }
 
+/// Where the seeds an ingredient takes come from (10 for a Chemical Catalyst): multiplied on
+/// the farm, out of the plan, or made in it by the Upgrade (decided 2026-12-03)
+enum IngredientSeedsMode {
+  farm
+  upgrade
+
+  @@map("ingredient_seeds_mode")
+}
+
 enum ExtractionSource {
   resource
   enemy
@@ -80,20 +89,24 @@ enum SyncStatus {
 // ---------------------------------------------------------------- accounts
 
 model User {
-  id           Int            @id @default(autoincrement())
-  fullName     String?        @map("full_name")
-  email        String         @unique @db.VarChar(254)
+  id              Int                 @id @default(autoincrement())
+  fullName        String?             @map("full_name")
+  email           String              @unique @db.VarChar(254)
   /// scrypt hash (node:crypto), never the password
-  password     String
+  password        String
   /// Where the page sign-up came from: limits new accounts per IP
-  signupIp     String?        @map("signup_ip")
+  signupIp        String?             @map("signup_ip")
   /// The account's character ("Meu personagem"). Two accounts can claim the same one
-  gamePlayerId Int?           @map("game_player_id")
-  gamePlayer   GamePlayer?    @relation(fields: [gamePlayerId], references: [id], onDelete: SetNull)
+  gamePlayerId    Int?                @map("game_player_id")
+  gamePlayer      GamePlayer?         @relation(fields: [gamePlayerId], references: [id], onDelete: SetNull)
   /// Default for the steps of other professions: plans start with it, the quick calculator uses it
-  otherSteps   OtherStepsMode @default(show) @map("other_steps")
-  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  otherSteps      OtherStepsMode      @default(show) @map("other_steps")
+  /// Seeds an ingredient takes: "Outras fontes" (farm) or made by the Upgrade
+  ingredientSeeds IngredientSeedsMode @default(farm) @map("ingredient_seeds")
+  /// The longest the seed farms may wait, in hours, the tiers below included; null: no limit
+  farmWaitHours   Int?                @map("farm_wait_hours")
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   plansCreated    Plan[]                @relation("PlanCreatedBy")
   plansUpdated    Plan[]                @relation("PlanUpdatedBy")

@@ -256,7 +256,7 @@ function stateWith(reports: PieceReport[], batch: (r: PieceReport) => Batch) {
 async function materialsOf(report: StrategyReport, userId: number, scope: InventoryScope) {
   if (report.tooUnlikely) return []
   const state = stateWith(report.pieces, (r) => r.batches.at(-1)!)
-  const panel = await calculate(await withRecipeChoices(state, userId), scope)
+  const panel = await calculate(await withRecipeChoices(state, userId), scope, userId)
   return panel.materials.map((m) => ({
     itemId: m.itemId,
     name: m.item.name,

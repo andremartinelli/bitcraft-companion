@@ -31,7 +31,7 @@ export default async function CalculatorPage({
   const { playerIds, hasMine } = scope
   const [panel, freshness, stepsSetting] = await Promise.all([
     // The account's recipes where the URL chose none; the URL keeps only its own
-    withRecipeChoices(state, user.id).then((withChoices) => calculate(withChoices, scope)),
+    withRecipeChoices(state, user.id).then((withChoices) => calculate(withChoices, scope, user.id)),
     inventoryFreshness(playerIds),
     // The account's default: nothing to choose per calculation
     stepsSettingOf(user.id),
