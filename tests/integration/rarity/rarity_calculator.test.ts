@@ -39,6 +39,13 @@ describe('rarity calculator', () => {
     expect(final.average!.crafts[2]).toBeGreaterThan(8)
     // Rough Plank, the shorts' input in the fixture, comes from Rough Wood Trunk
     expect(final.materials.map((m) => m.name)).toContain('Rough Wood Trunk')
+    // "(Mais eficiente)": the one with fewer raw material units
+    const units = page.strategies.map((s) => s.materials.reduce((sum, m) => sum + m.needed, 0))
+    expect(page.strategies.map((s) => s.efficient)).toEqual([
+      units[0] < units[1],
+      units[1] < units[0],
+    ])
+    expect(page.strategies.filter((s) => s.efficient)).toHaveLength(1)
   })
 
   test('creates the plan with batch 1 and its goal, then adds the next batch', async () => {

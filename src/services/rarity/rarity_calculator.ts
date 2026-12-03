@@ -101,7 +101,23 @@ export async function rarityPage(userId: number, itemId: number, target: number,
       return { ...report, materials: await materialsOf(ladder, report, userId, scope) }
     })
   )
-  return { ladder, target, startingScrap, scope, strategies }
+  // "(Mais eficiente)" (decided 2026-12-03): the fewest raw material units up to the chance;
+  // a strategy too unlikely loses, and a tie marks none
+  const units = strategies.map((s) =>
+    s.tooUnlikely ? Infinity : s.materials.reduce((sum, m) => sum + m.needed, 0)
+  )
+  const best = Math.min(...units)
+  const efficient =
+    best < Infinity && units.filter((u) => u === best).length === 1
+      ? strategies[units.indexOf(best)].strategy
+      : null
+  return {
+    ladder,
+    target,
+    startingScrap,
+    scope,
+    strategies: strategies.map((s) => ({ ...s, efficient: s.strategy === efficient })),
+  }
 }
 
 export type RarityPage = NonNullable<Awaited<ReturnType<typeof rarityPage>>>

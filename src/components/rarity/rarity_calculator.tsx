@@ -130,7 +130,19 @@ function StrategyColumn({
   return (
     <Card.Root size="sm">
       <Card.Header>
-        <Heading size="md">{view.label}</Heading>
+        <Heading size="md">
+          {view.label}
+          {view.efficient && (
+            <Text
+              as="span"
+              color="fg.success"
+              title="Gasta menos matéria-prima até a chance escolhida"
+            >
+              {' '}
+              (Mais eficiente)
+            </Text>
+          )}
+        </Heading>
       </Card.Header>
       <Card.Body gap="3">
         {view.tooUnlikely ? (
