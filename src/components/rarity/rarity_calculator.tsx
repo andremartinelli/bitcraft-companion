@@ -2,6 +2,7 @@
 
 import {
   Alert,
+  Badge,
   Box,
   Button,
   Card,
@@ -130,19 +131,20 @@ function StrategyColumn({
   return (
     <Card.Root size="sm">
       <Card.Header>
-        <Heading size="md">
-          {view.label}
-          {view.efficient && (
-            <Text
-              as="span"
-              color="fg.success"
-              title="Gasta menos matéria-prima até a chance escolhida"
-            >
-              {' '}
-              (Mais eficiente)
-            </Text>
-          )}
-        </Heading>
+        <Heading size="md">{view.label}</Heading>
+        {view.badges.length > 0 && (
+          <Wrap gap="1.5">
+            {view.badges.map((badge) => (
+              <Badge
+                key={badge}
+                colorPalette="green"
+                title="Pelo menos 10% melhor que a outra estratégia, na chance escolhida"
+              >
+                {badge}
+              </Badge>
+            ))}
+          </Wrap>
+        )}
       </Card.Header>
       <Card.Body gap="3">
         {view.tooUnlikely ? (

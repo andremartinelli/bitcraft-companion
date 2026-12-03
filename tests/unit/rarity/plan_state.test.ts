@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { buildLadder } from '@/services/rarity/ladder'
-import { addBatch, batchTargets, goalLine, howTo } from '@/services/rarity/plan_state'
+import { addBatch, batchTargets, clearWinner, goalLine, howTo } from '@/services/rarity/plan_state'
 import { emptyState } from '@/services/calculator/state_params'
 import { piece, solvent, wovenShorts } from './fixtures'
 
@@ -58,5 +58,16 @@ describe('texts', () => {
     expect(final).toContain('Raro')
     const steps = howTo(ladder, 2, 'ladder').join('\n')
     expect(steps).toContain('Simple Woven Shorts, só sobe a que sair Incomum')
+  })
+})
+
+describe('clearWinner', () => {
+  test('the lower one, only when at least 10% below the other', () => {
+    expect(clearWinner([8632, 10423])).toBe(0)
+    expect(clearWinner([153754, 140229])).toBeNull() // 9% below
+    expect(clearWinner([100, 90])).toBe(1)
+    expect(clearWinner([0, 0])).toBeNull()
+    expect(clearWinner([0, 5])).toBe(0)
+    expect(clearWinner([null, 5])).toBeNull()
   })
 })

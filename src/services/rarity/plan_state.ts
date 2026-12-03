@@ -108,3 +108,20 @@ export function howTo(ladder: Ladder, target: number, strategy: Strategy): strin
     'Acabou o lote sem ela? Adicione mais um lote ao plano.',
   ]
 }
+
+/** A label goes to the strategy at least 10% below the other: smaller gaps are noise of the simulation */
+const MARGIN = 0.9
+
+/**
+ * Which strategy is clearly better on a measure (lower is better): the index
+ * of the one at most 90% of every other, or null (a tie, a small gap, or a
+ * strategy without numbers)
+ */
+export function clearWinner(values: (number | null)[]): number | null {
+  if (values.some((value) => value === null)) return null
+  const numbers = values as number[]
+  const best = Math.min(...numbers)
+  const index = numbers.indexOf(best)
+  const others = numbers.filter((_, i) => i !== index)
+  return others.every((other) => best < other && best <= other * MARGIN) ? index : null
+}

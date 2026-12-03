@@ -3,6 +3,7 @@ import { findRarityGoal, saveRarityBatch } from '@/models/plan_rarity_goal'
 import { findLadder } from '@/models/rarity_ladder'
 import { withRecipeChoices } from '@/models/user_recipe_choice'
 import { calculate } from '@/services/calculator/calculate'
+import { getRecipeGraph } from '@/services/calculator/recipe_graph'
 import { emptyState, validateState } from '@/services/calculator/state_params'
 import { inventoryScope, type InventoryScope } from '@/services/inventory/scope'
 import { stockTotals } from '@/services/inventory/stock'
@@ -10,6 +11,7 @@ import { averages, batchesFor, CHANCE_STEPS, type Batch } from '@/services/rarit
 import type { Ladder } from '@/services/rarity/ladder'
 import {
   addBatch,
+  clearWinner,
   goalLine,
   howTo,
   rarityName,
@@ -86,7 +88,48 @@ async function materialsOf(
     needed: m.needed,
     missing: m.missing,
     approximate: m.approximate,
+    /** Hex Coin to buy what is missing, at the cheapest traveler ("Outras fontes") */
+    cost: m.cost,
   }))
+}
+
+/**
+ * What each strategy is clearly better at (decided 2026-12-03 with the owner),
+ * at the chosen chance: "Menos matéria-prima" (raw material units, Hex Coin
+ * left out), "Menos Hex Coin" (to buy what is missing plus what the recipes
+ * ask for) and "Menos esforço nos crafts" (Crafts, Recrafts and Scraps). Each
+ * goes to the one at least 10% below the other (clearWinner).
+ */
+function badgesOf(
+  strategies: (StrategyReport & { materials: Awaited<ReturnType<typeof materialsOf>> })[],
+  hexCoinId: number | null
+) {
+  const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
+  const measures: [string, (s: (typeof strategies)[number]) => number][] = [
+    [
+      'Menos matéria-prima',
+      (s) => sum(s.materials.filter((m) => m.itemId !== hexCoinId).map((m) => m.needed)),
+    ],
+    [
+      'Menos Hex Coin',
+      (s) =>
+        sum(s.materials.map((m) => m.cost)) +
+        (s.materials.find((m) => m.itemId === hexCoinId)?.needed ?? 0),
+    ],
+    [
+      'Menos esforço nos crafts',
+      (s) => {
+        const last = s.batches.at(-1)!
+        return sum(last.crafts) + sum(last.recrafts) + sum(last.scraps)
+      },
+    ],
+  ]
+  const badges = strategies.map((): string[] => [])
+  for (const [label, measure] of measures) {
+    const winner = clearWinner(strategies.map((s) => (s.tooUnlikely ? null : measure(s))))
+    if (winner !== null) badges[winner].push(label)
+  }
+  return badges
 }
 
 /** GET /rarity: null when the item has no rarity to roll */
@@ -101,22 +144,13 @@ export async function rarityPage(userId: number, itemId: number, target: number,
       return { ...report, materials: await materialsOf(ladder, report, userId, scope) }
     })
   )
-  // "(Mais eficiente)" (decided 2026-12-03): the fewest raw material units up to the chance;
-  // a strategy too unlikely loses, and a tie marks none
-  const units = strategies.map((s) =>
-    s.tooUnlikely ? Infinity : s.materials.reduce((sum, m) => sum + m.needed, 0)
-  )
-  const best = Math.min(...units)
-  const efficient =
-    best < Infinity && units.filter((u) => u === best).length === 1
-      ? strategies[units.indexOf(best)].strategy
-      : null
+  const badges = badgesOf(strategies, (await getRecipeGraph()).hexCoinId)
   return {
     ladder,
     target,
     startingScrap,
     scope,
-    strategies: strategies.map((s) => ({ ...s, efficient: s.strategy === efficient })),
+    strategies: strategies.map((s, index) => ({ ...s, badges: badges[index] })),
   }
 }
 
