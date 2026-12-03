@@ -7,6 +7,7 @@ import {
   toCraftingRecipeRows,
   toItemListRows,
   toItemRows,
+  toTravelerTaskRows,
   toTravelerTradeRows,
   verbOf,
 } from '@/services/game_data/transform'
@@ -197,5 +198,32 @@ describe('game data transform', () => {
 
     expect(() => toCraftingRecipeRows([recipe], new Map())).toThrow(GameDataFormatError)
     expect(() => toCraftingRecipeRows([recipe], new Map())).toThrow(/crafting 100/)
+  })
+
+  test('a traveler task takes its level range and its knowledge rule, if it has one', () => {
+    const t = fixtureTables()
+    const rows = toTravelerTaskRows(
+      t.traveler_task_desc,
+      t.npc_desc,
+      t.traveler_task_knowledge_requirement_desc
+    )
+    expect(
+      rows.map((r) => [
+        r.gameId,
+        r.minLevel,
+        r.maxLevel,
+        r.requiredKnowledgeIds,
+        r.blockingKnowledgeIds,
+      ])
+    ).toEqual([
+      [9001, 1, 120, [], []],
+      [9002, 20, 120, [7002], [7004]],
+      [9003, 25, 120, [7002], [7004]],
+      [9004, 1, 120, [], []],
+    ])
+    const bad = [{ traveler_task_id: 9002, required_knowledges: ['x'], blocking_knowledges: [] }]
+    expect(() => toTravelerTaskRows(t.traveler_task_desc, t.npc_desc, bad)).toThrow(
+      GameDataFormatError
+    )
   })
 })

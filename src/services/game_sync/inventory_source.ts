@@ -54,8 +54,8 @@ export interface PlayerSnapshot {
   skills: Record<string, number>
   /** The travelers' tasks the player has now, by traveler_task_desc id; null when BitJita failed to say */
   tasks: { gameId: number; completed: boolean }[] | null
-  /** The quest chains completed (quest_chain_desc ids): they unlock the task tiers; null when BitJita failed to say */
-  completedQuestChainIds: number[] | null
+  /** The secondary knowledges acquired: they decide which tasks the travelers can give; null when BitJita failed to say */
+  acquiredKnowledgeIds: number[] | null
 }
 
 export interface ClaimSnapshot {
@@ -198,7 +198,7 @@ export class BitJitaInventorySource implements InventorySource {
     }
 
     const tasks = await this.#secondary(() => this.client.playerTravelerTasks(entityId))
-    const quests = await this.#secondary(() => this.client.playerQuests(entityId))
+    const knowledges = await this.#secondary(() => this.client.playerKnowledges(entityId))
     return {
       player: toPlayerInfo(player),
       containers,
@@ -211,11 +211,11 @@ export class BitJitaInventorySource implements InventorySource {
           gameId: Number(task.taskId),
           completed: Boolean(task.completed),
         })),
-      completedQuestChainIds:
-        quests &&
-        (quests.quests ?? [])
-          .filter((quest) => quest.completed)
-          .map((quest) => Number(quest.questChainDescId)),
+      acquiredKnowledgeIds:
+        knowledges &&
+        (knowledges.entries ?? [])
+          .filter((knowledge) => knowledge.state === 'Acquired')
+          .map((knowledge) => Number(knowledge.id)),
     }
   }
 
@@ -235,7 +235,7 @@ export class BitJitaInventorySource implements InventorySource {
   }
 
   /**
-   * The tasks and quests: a 404 means none. Any other failure (but a 429, which
+   * The tasks and knowledges: a 404 means none. Any other failure (but a 429, which
    * stops the run) gives null: they are secondary and must not cost the inventory read.
    */
   async #secondary<T extends object>(read: () => Promise<T>): Promise<Partial<T> | null> {

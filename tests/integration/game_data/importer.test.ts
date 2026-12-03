@@ -22,7 +22,7 @@ describe('game data importer', () => {
     const summary = await importTables()
 
     expect(summary.counts).toEqual({
-      // 3 of them are the knowledge items the task quests reward; 1 is the Hex Coin
+      // 3 of them are knowledge items ("Unlock Tier II Construction Tasks"); 1 is the Hex Coin
       items: 11,
       cargo: 1,
       itemLists: 1,
@@ -32,7 +32,6 @@ describe('game data importer', () => {
       extractionRecipes: 3,
       hunting: 0,
       travelerTasks: 4,
-      taskTierUnlocks: 2,
       travelerTrades: 3,
     })
     const same = await db.item.findMany({ where: { gameId: 1010 }, orderBy: { kind: 'desc' } })
@@ -200,7 +199,7 @@ describe('game data importer', () => {
     expect(hunt.outputs.map((o) => [o.item.kind, o.item.name])).toEqual([['cargo', 'Cervus']])
   })
 
-  test("travelers' tasks: who asks, the tier and the items; a task that left is marked", async () => {
+  test("travelers' tasks: who asks, the levels, the tier, the knowledges and the items; a task that left is marked", async () => {
     await importTables()
     const tasks = await db.travelerTask.findMany({
       orderBy: { gameId: 'asc' },
@@ -211,15 +210,28 @@ describe('game data importer', () => {
         t.gameId,
         t.traveler,
         t.minLevel,
+        t.maxLevel,
         t.tier,
+        t.requiredKnowledgeIds,
+        t.blockingKnowledgeIds,
         t.inputs.map((i) => `${i.quantity} ${i.item.kind} ${i.item.name}`),
       ])
     ).toEqual([
-      [9001, 'Brico', 1, 1, ['5 item Rough Plank']],
-      [9002, 'Brico', 20, 2, ['3 item Simple Plank', '2 cargo Rough Wood Trunk']],
-      [9003, 'Brico', 25, 2, ['10 item Rough Wood Scraps']],
+      // No knowledge rule (no row in traveler_task_knowledge_requirement_desc)
+      [9001, 'Brico', 1, 120, 1, [], [], ['5 item Rough Plank']],
+      [
+        9002,
+        'Brico',
+        20,
+        120,
+        2,
+        [7002],
+        [7004],
+        ['3 item Simple Plank', '2 cargo Rough Wood Trunk'],
+      ],
+      [9003, 'Brico', 25, 120, 2, [7002], [7004], ['10 item Rough Wood Scraps']],
       // No traveler gives XP in that skill
-      [9004, null, 1, 1, ['4 item Rough Stripped Wood']],
+      [9004, null, 1, 120, 1, [], [], ['4 item Rough Stripped Wood']],
     ])
 
     const tables = fixtureTables()
@@ -232,20 +244,10 @@ describe('game data importer', () => {
     expect([gone.removedAt !== null, gone.inputs.length]).toEqual([true, 1])
   })
 
-  test('the quests that unlock task tiers; a creature quest is not one, and a quest that left is marked', async () => {
-    await importTables()
-    const unlocks = await db.taskTierUnlock.findMany({ orderBy: { questChainGameId: 'asc' } })
-    // 8001 (Tutorial) rewards no unlock; 8004 unlocks a creature's tasks, not a tier
-    expect(unlocks.map((u) => [u.questChainGameId, u.skillId, u.tier])).toEqual([
-      [8002, 15, 2],
-      [8003, 15, 3],
-    ])
-
+  test('a knowledge rule without its lists is a format error', async () => {
     const tables = fixtureTables()
-    tables.quest_chain_desc = tables.quest_chain_desc.filter((r) => r.id !== 8003)
-    await importTables(tables)
-    const gone = await db.taskTierUnlock.findUniqueOrThrow({ where: { questChainGameId: 8003 } })
-    expect(gone.removedAt).not.toBeNull()
+    tables.traveler_task_knowledge_requirement_desc = [{ traveler_task_id: 9002 }]
+    await expect(importTables(tables)).rejects.toThrow(GameDataFormatError)
   })
 
   test("travelers' shops: what each offer gives, for what and what it asks; an offer that left is marked", async () => {

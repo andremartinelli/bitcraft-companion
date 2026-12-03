@@ -1,0 +1,4 @@
+[
+  { "traveler_task_id": 9002, "required_knowledges": [7002], "blocking_knowledges": [7004] },
+  { "traveler_task_id": 9003, "required_knowledges": [7002], "blocking_knowledges": [7004] }
+]

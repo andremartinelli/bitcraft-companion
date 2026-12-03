@@ -19,8 +19,8 @@ export const GAME_TABLES = [
   'extraction_recipe_desc',
   'enemy_desc',
   'traveler_task_desc',
+  'traveler_task_knowledge_requirement_desc',
   'npc_desc',
-  'quest_chain_desc',
   'traveler_trade_order_desc',
   // Farming: how a crop is planted, fertilized, watered, grows and is harvested
   'placeable_placement_desc',

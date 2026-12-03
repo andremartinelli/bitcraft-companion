@@ -1,6 +1,5 @@
 import { accountPlayerIds, findAccountPlayer } from '@/models/game_player'
-import { playerTasks, tasksAtTiers, travelers, unlockedTaskTiers } from '@/models/traveler_task'
-import { levelTier } from '@/services/game_data/transform'
+import { playerTasks, rollableTasks, travelers } from '@/models/traveler_task'
 import { taskInventoryScope } from '@/services/inventory/scope'
 import type { ItemHolder } from '@/services/inventory/professions'
 import { holdersByItem, stockTotals } from '@/services/inventory/stock'
@@ -8,18 +7,15 @@ import { levelFromXp } from '@/services/tasks/skill_level'
 
 /**
  * The "Tasks" page (decided 26/11/2026): per traveler, the tasks the
- * account's character has now and the ones that can come at its tier in the
- * traveler's skill (up to its level), each item with how many the account has
- * in the inventories it ticks in "Inventários" (services/inventory/scope:
- * taskInventoryScope).
+ * account's character has now and the ones the traveler can roll for it, each
+ * item with how many the account has in the inventories it ticks in
+ * "Inventários" (services/inventory/scope: taskInventoryScope).
  *
- * The tier is the one the character's quests unlocked, not its level's: "The
- * Best Ingredients (I)" (Cooking 20) unlocks Heimlich's T2, and so on up to
- * T10. In a sample of 60 characters (26/11/2026), no task was above the
- * unlocked tier, 79% of characters × travelers had only tasks of that tier and
- * the others also had some below it; the level's tier was too high for 54%.
- * Hunting (Ramparte) has no tiers: each creature's tasks take its own quest,
- * which the game data does not tie to the tasks, so it goes by the level.
+ * "Can roll" is the game server's rule (decided 03/12/2026, roll_task_id in
+ * BitCraftPublic): the character's level in the task's skill within its
+ * range, and the task's secondary knowledges (models/traveler_task:
+ * knowledgeAllows). The knowledges come from BitJita with the inventory; the
+ * quests grant them ("The Best Ingredients (I)" → "Cooking Tasks Tier 2").
  */
 
 export interface TaskLine {
@@ -48,16 +44,13 @@ export interface TravelerBoard {
   name: string
   skill: string
   level: number
-  tier: number
-  /** False: no quest unlocks this traveler's tiers (Ramparte), so the tier is the level's */
-  tierFromQuests: boolean
   current: BoardTask[]
   possible: BoardTask[]
 }
 
 /**
  * The characters the Tasks page reads on BitJita: the account's own (its tasks
- * and quests), even when left out of "você tem", and the ones ticked there
+ * and knowledges), even when left out of "você tem", and the ones ticked there
  */
 export async function taskSyncPlayerIds(userId: number) {
   const [mine, scope] = await Promise.all([accountPlayerIds(userId), taskInventoryScope(userId)])
@@ -69,28 +62,21 @@ export async function taskBoard(userId: number) {
   if (!player) return null
 
   const skills = (player.skills ?? {}) as Record<string, number>
-  const unlocked = await unlockedTaskTiers(player.completedQuestChainIds)
-  const all = (await travelers()).map((traveler) => {
-    const level = levelFromXp(skills[traveler.skillId] ?? 0)
-    const fromQuests = unlocked.get(traveler.skillId)
-    return {
-      ...traveler,
-      level,
-      tier: fromQuests ?? levelTier(level),
-      tierFromQuests: fromQuests !== undefined,
-    }
-  })
+  const all = (await travelers()).map((traveler) => ({
+    ...traveler,
+    level: levelFromXp(skills[traveler.skillId] ?? 0),
+  }))
   // Whose inventory "você tem" counts: the account's "Inventários" menu
   const scope = await taskInventoryScope(userId)
   if (!all.length) return { syncedAt: player.lastSyncedAt, travelers: [], scope }
   const [current, possible, totals, holders] = await Promise.all([
     playerTasks(player.id),
-    tasksAtTiers(all.map(({ skillId, tier, level }) => ({ skillId, tier, level }))),
+    rollableTasks(all, player.acquiredKnowledgeIds),
     stockTotals(scope),
     holdersByItem(scope),
   ])
 
-  type Task = (typeof possible)[number]
+  type Task = Omit<(typeof current)[number], 'completed'>
   const toBoard = (task: Task, completed = false): BoardTask => ({
     id: task.id,
     tier: task.tier,
@@ -108,8 +94,6 @@ export async function taskBoard(userId: number) {
     name: traveler.name,
     skill: traveler.skill,
     level: traveler.level,
-    tier: traveler.tier,
-    tierFromQuests: traveler.tierFromQuests,
     current: current
       .filter((task) => task.skillId === traveler.skillId)
       .map((task) => toBoard(task, task.completed)),
