@@ -1,6 +1,14 @@
 import { insertPlan, toCalculatorState, type PlanWithState } from '@/models/plan'
-import { findRarityGoal, saveRarityBatch, type RarityGoal } from '@/models/plan_rarity_goal'
+import {
+  findRarityGoal,
+  lastRarityBatch,
+  saveRarityBatch,
+  undoRarityBatchRow,
+  type RarityGoal,
+} from '@/models/plan_rarity_goal'
 import { findLadder } from '@/models/rarity_ladder'
+import { chanceLines, introPieceChance, type Noun } from '@/services/rarity/chance_text'
+import type { RungInput } from '@/services/rarity/rung_view'
 import { withRecipeChoices } from '@/models/user_recipe_choice'
 import { calculate } from '@/services/calculator/calculate'
 import { getRecipeGraph } from '@/services/calculator/recipe_graph'
@@ -16,6 +24,7 @@ import {
   goalLine,
   howTo,
   RARITY_SETS,
+  rungRule,
   rarityName,
   STRATEGY_LABELS,
 } from '@/services/rarity/plan_state'
@@ -106,27 +115,40 @@ function simulationKey(piece: Piece, target: number, strategy: Strategy) {
   return JSON.stringify([tiers, target, strategy, piece.startingScrap])
 }
 
+/** The simulations the plan page asks for on every save; the oldest of 64 goes first */
+class SimulationCache extends Map<string, Simulation | null> {
+  override set(key: string, value: Simulation | null) {
+    super.set(key, value)
+    if (this.size > 64) this.delete(this.keys().next().value!)
+    return this
+  }
+}
+const simulationCache = new SimulationCache()
+
 export function strategyReport(
   pieces: Piece[],
   target: number,
   strategy: Strategy,
   chance: number,
-  memo = new Map<string, Simulation | null>()
+  memo: Map<string, Simulation | null> = simulationCache
 ): StrategyReport {
   const reports: PieceReport[] = []
+  // The batch math of pieces with the same simulation is the same: do it once per call
+  const solvents = new Map<string, number[]>()
+  const math = new Map<string, { batches: Batch[]; average: Omit<Batch, 'chance'> } | null>()
   for (const piece of pieces) {
     const key = simulationKey(piece, target, strategy)
-    if (!memo.has(key))
-      memo.set(key, simulate({ ...piece, target, strategy, runs: RUNS, seed: SEED }))
-    const simulation = memo.get(key)!
-    const batches = simulation && batchesFor(simulation, chance, pieces.length)
-    if (!simulation || !batches) break
-    reports.push({
-      ...piece,
-      batches,
-      average: averages(simulation),
-      solventIds: simulation.solventIds,
-    })
+    if (!math.has(key)) {
+      if (!memo.has(key))
+        memo.set(key, simulate({ ...piece, target, strategy, runs: RUNS, seed: SEED }))
+      const simulation = memo.get(key)!
+      const batches = simulation && batchesFor(simulation, chance, pieces.length)
+      math.set(key, simulation && batches ? { batches, average: averages(simulation) } : null)
+      if (simulation) solvents.set(key, simulation.solventIds)
+    }
+    const done = math.get(key)
+    if (!done) break
+    reports.push({ ...piece, ...done, solventIds: solvents.get(key)! })
   }
   const tooUnlikely = reports.length < pieces.length
   const tiers = tiersOf(pieces)
@@ -187,6 +209,9 @@ async function itemIdsOf(subject: RaritySubject) {
   const { key, tier, style } = subject.set
   return (await new QuickPlans().items(key, tier, style)).map((item) => item.id)
 }
+
+const nounOf = (subject: RaritySubject): Noun =>
+  'set' in subject && subject.set.key === 'tools' ? 'ferramenta' : 'peça'
 
 /** "Ferramentas T3", or the piece's name */
 function subjectName(subject: RaritySubject, ladders: Ladder[]) {
@@ -325,6 +350,19 @@ export async function rarityPage(
       .filter((id): id is number => id !== null && (totals.get(id) ?? 0) > 0)
       .map((id) => ({ name: itemNames[id], quantity: totals.get(id)! })),
     scope,
+    chanceLines: chanceLines({
+      steps: CHANCE_STEPS.filter((step) => step <= chance),
+      pieces: ladders.length,
+      noun: nounOf(subject),
+      rarity: target,
+      pieceName: subjectName(subject, ladders),
+    }),
+    introPieceChance: introPieceChance({
+      chance,
+      pieces: ladders.length,
+      noun: nounOf(subject),
+      rarity: target,
+    }),
     // The pieces' ladders stay on the server
     strategies: strategies.map((s, index) => ({
       strategy: s.strategy,
@@ -366,11 +404,10 @@ export async function createRarityPlan(
   const { state, errors } = validateState(stateWith(report.pieces, (r) => r.batches[0]))
   if (errors.length) return { error: errors.join(' ') }
   const name = subjectName(input.subject, found.ladders)
-  const steps = report.howTo.map((step, index) => `${index + 1}. ${step}`)
   const set = 'set' in input.subject ? input.subject.set : null
   const plan = await insertPlan({
     name: `${name} (${rarityName(input.rarity)})`,
-    notes: [lineOf(name, report, input.rarity, 1), 'Como fazer:', ...steps].join('\n'),
+    notes: lineOf(name, report, input.rarity, 1),
     state,
     userId,
     rarityGoal: {
@@ -422,17 +459,83 @@ function hrefOf(goal: RarityGoal) {
   return `/rarity?${what}&rarity=${goal.rarity}&chance=${goal.chance}`
 }
 
+/** One rung per tier of the pieces: its rule, its pieces and the Recrafts and Scraps the plan has there */
+function rungsOf(
+  goal: RarityGoal,
+  noun: 'ferramenta' | 'peça',
+  ladders: (Ladder | null)[]
+): RungInput[] {
+  if (ladders.some((ladder) => !ladder)) return []
+  const pieces = goal.pieces.map((p, index) => ({
+    ladder: ladders[index]!,
+    startingScrap: p.startingScrap,
+  }))
+  const report = strategyReport(pieces, goal.rarity, goal.strategy, goal.chance)
+  return tiersOf(pieces).map((tier) => {
+    const having = pieces.flatMap((piece, i) => {
+      const at = piece.ladder.tiers.findIndex((t) => t.tier === tier)
+      return at < 0 ? [] : [{ piece, at, i }]
+    })
+    const first = having[0]
+    const solvent = first.piece.ladder.tiers[first.at].recraft.find((r) => r)?.solvents[0]
+    // Each piece's numbers at the batch it is on now
+    const counts = report.tooUnlikely
+      ? []
+      : having.map(({ at, i }) => {
+          const batch = report.pieces[i].batches[goal.pieces[i].batches - 1]
+          return { recrafts: batch.recrafts[at], scraps: batch.scraps[at] }
+        })
+    const sum = (key: 'recrafts' | 'scraps') => counts.reduce((total, c) => total + c[key], 0)
+    const same = counts.every(
+      (c) => c.recrafts === counts[0].recrafts && c.scraps === counts[0].scraps
+    )
+    const [recrafts, scraps] = [sum('recrafts'), sum('scraps')]
+    const each = counts.length === 1 ? '' : same ? ` de cada ${noun}` : ' no total'
+    const [n, m] =
+      same && counts.length ? [counts[0].recrafts, counts[0].scraps] : [recrafts, scraps]
+    return {
+      tier,
+      name: first.piece.ladder.tiers[first.at].name.split(' ')[0],
+      itemIds: having.map(({ piece, at }) => piece.ladder.tiers[at].pieces[0]),
+      rule: rungRule(first.piece.ladder, first.at, goal.rarity, goal.strategy),
+      numbers:
+        counts.length && (n || m)
+          ? `Neste plano: até ${n} Recrafts${n && solvent ? ` (com ${first.piece.ladder.itemNames[solvent.itemId]})` : ''} e ${m} Scraps${each}.`
+          : null,
+    }
+  })
+}
+
 /** The plan's goal, its pieces and their batches, for the plan page; null for a plan that has none */
 export async function rarityGoalSummary(planId: number) {
   const goal = await findRarityGoal(planId)
   if (!goal?.pieces.length) return null
   // A batch per chance step up to the chosen chance: no need to simulate
   const steps = CHANCE_STEPS.filter((step) => step <= goal.chance)
-  const furthest = Math.max(...goal.pieces.map((p) => p.batches))
   const name = goalName(goal)
   const waiting = goal.pieces.filter((p) => !p.done && p.batches < steps.length)
+  const open = goal.pieces.filter((p) => !p.done)
+  const noun = goal.quickPlan === 'tools' ? 'ferramenta' : 'peça'
+  const [ladders, undo] = await Promise.all([
+    Promise.all(goal.pieces.map((p) => findLadder(p.itemId))),
+    lastRarityBatch(planId),
+  ])
+  const rungs = rungsOf(goal, noun, ladders)
+  const first = ladders[0]
   return {
-    line: goalLine(name, goal.rarity, goal.strategy, furthest, steps.length, steps[furthest - 1]),
+    howTo: first ? howTo(first, goal.rarity, goal.strategy) : [],
+    chance: {
+      lines: chanceLines({
+        steps,
+        pieces: goal.pieces.length,
+        noun,
+        rarity: goal.rarity,
+        pieceName: name,
+      }),
+      current: open.length ? Math.min(...open.map((p) => p.batches)) - 1 : steps.length - 1,
+    },
+    rungs,
+    undoBatchId: undo?.id ?? null,
     /** Only for a set: each piece, its batch and whether it came out */
     pieces:
       goal.pieces.length > 1
@@ -503,4 +606,65 @@ export async function addRarityBatch(
     : undefined
   const saved = await saveRarityBatch(plan.id, adding, checked.state, userId, notes)
   return saved ? null : 'Outro lote acabou de entrar neste plano.'
+}
+
+/**
+ * "Voltar um lote": reverses the last "Mais um lote" row, taking each piece it
+ * moved (done or not) one batch down. The message to show, or null once it saved.
+ */
+export async function undoRarityBatch(
+  plan: Pick<PlanWithState, 'id' | 'notes' | 'items' | 'buildings' | 'choices' | 'ownedItems'>,
+  userId: number,
+  batchId: number
+): Promise<string | null> {
+  const [goal, row] = await Promise.all([findRarityGoal(plan.id), lastRarityBatch(plan.id)])
+  if (!goal?.pieces.length || !row) return 'Este plano não tem lote para voltar.'
+  // Only the batch the person saw: someone else may have added or undone one since
+  if (row.id !== batchId) return 'Outro lote acabou de mudar neste plano.'
+  const ladders = await Promise.all(goal.pieces.map((p) => findLadder(p.itemId)))
+  if (ladders.some((ladder) => !ladder)) return 'Uma das peças não existe mais no jogo.'
+  const report = strategyReport(
+    goal.pieces.map((p, index) => ({ ladder: ladders[index]!, startingScrap: p.startingScrap })),
+    goal.rarity,
+    goal.strategy,
+    goal.chance
+  )
+  if (report.tooUnlikely)
+    return 'Essa estratégia ficou improvável demais com os dados do jogo de agora.'
+
+  let state = toCalculatorState(plan)
+  const taking = new Map<number, number>()
+  goal.pieces.forEach((p, index) => {
+    if (!row.itemIds.includes(p.itemId)) return
+    const [current, previous] = [
+      report.pieces[index].batches[p.batches - 1],
+      report.pieces[index].batches[p.batches - 2],
+    ]
+    if (!current || !previous) return
+    state = addBatch(
+      state,
+      report.pieces[index].ladder,
+      report.pieces[index].solventIds,
+      current,
+      previous
+    )
+    taking.set(p.itemId, p.batches)
+  })
+  // A row whose pieces are all at batch 1 (the simulation changed): nothing can go back
+  if (!taking.size) return 'Este plano não tem lote para voltar.'
+
+  const checked = validateState(state)
+  if (checked.errors.length) return checked.errors.join(' ')
+  // The goal line moves back to the furthest batch left; notes the owner rewrote stay as they are
+  const furthest = Math.max(...goal.pieces.map((p) => p.batches))
+  const after = Math.max(
+    ...goal.pieces.map((p) => (taking.has(p.itemId) ? p.batches - 1 : p.batches))
+  )
+  const name = goalName(goal)
+  const before = lineOf(name, report, goal.rarity, furthest)
+  const notes = plan.notes?.includes(before)
+    ? plan.notes.replace(before, lineOf(name, report, goal.rarity, after))
+    : undefined
+  const saved = await undoRarityBatchRow(plan.id, row, taking, checked.state, userId, notes)
+  return saved ? null : 'Outro lote acabou de mudar neste plano.'
 }

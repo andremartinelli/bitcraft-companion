@@ -93,6 +93,8 @@ export default async function RarityPage({
           tiers={page.tiers}
           solventNames={page.itemNames}
           strategies={page.strategies}
+          chanceLines={page.chanceLines}
+          introPieceChance={page.introPieceChance}
           inventoryControls={
             // Keyed: a fragment from a server component reaches the client as a list
             <>

@@ -30,6 +30,8 @@ async function thrown(response: Promise<unknown>) {
 
 const visit = (path: string) => thrown(GET(new NextRequest(`http://localhost:3100${path}`)))
 
+const RARITY_WARNING = expect.stringMatching(/^Plano de raridade das ferramentas T4: .+/)
+
 const PLAYERS: Record<string, PlayerInfo> = {
   catarrose: { entityId: '101', username: 'Catarrose', regionId: 1, claims: [] },
   veeto: { entityId: '102', username: 'Veeto', regionId: 1, claims: [] },
@@ -83,7 +85,8 @@ describe('the test account', () => {
     await preparePreviewAccount(['Catarrose', 'Veeto', 'Ninguem'], source)
     const { userId, warnings } = await preparePreviewAccount(['Catarrose', 'Veeto'], source)
 
-    expect(warnings).toEqual([])
+    // The fixtures have no T4 tools: the rarity plan is a warning, not an error
+    expect(warnings).toEqual([RARITY_WARNING])
     const user = await db.user.findUniqueOrThrow({
       where: { email: PREVIEW_EMAIL },
       include: { gamePlayer: true },
@@ -118,6 +121,6 @@ describe('the test account', () => {
 
   test('an unknown character is a warning, not an error', async () => {
     const { warnings } = await preparePreviewAccount(['Ninguem'], source)
-    expect(warnings).toEqual(['Nenhum personagem chamado "Ninguem" na BitJita.'])
+    expect(warnings).toEqual(['Nenhum personagem chamado "Ninguem" na BitJita.', RARITY_WARNING])
   })
 })

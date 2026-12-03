@@ -4,6 +4,7 @@ import { PREVIEW_EMAIL } from '@/lib/preview'
 import { claimGamePlayer } from '@/models/game_player'
 import { hashPassword } from '@/services/auth/password'
 import type { InventorySource } from '@/services/game_sync/inventory_source'
+import { createRarityPlan } from '@/services/rarity/rarity_calculator'
 import QuickPlans, { METAL_STYLES, type QuickPlanKey } from '@/services/plans/quick_plans'
 
 /** Couro, Metal (both styles) and Casa, at the first tier the game data has */
@@ -85,6 +86,15 @@ export async function preparePreviewAccount(names: string[], source: InventorySo
     }
     for (const style of styles) await quick.create(key, tier, style, user.id)
   }
+
+  // Tools T4 to Épico, "Degrau por degrau", 90%. The plans above were wiped, so no duplicate
+  const rarity = await createRarityPlan(user.id, {
+    subject: { set: { key: 'tools', tier: 4, style: METAL_STYLES[0] } },
+    rarity: 3,
+    strategy: 'ladder',
+    chance: 90,
+  }).catch((error: Error) => ({ error: error.message }))
+  if ('error' in rarity) warnings.push(`Plano de raridade das ferramentas T4: ${rarity.error}`)
 
   return { userId: user.id, warnings }
 }
