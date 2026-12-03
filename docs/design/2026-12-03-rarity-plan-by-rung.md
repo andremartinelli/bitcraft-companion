@@ -116,6 +116,7 @@ Formatting (Claude's call, matching the owner's example):
 Where:
 
 - **`/rarity`:** once above the two strategy columns (the batches' chances are the same for both), under the intro text.
+- **`/rarity`'s intro text, for a set** (the owner's request, 2026-12-03): after "…todas elas." it adds each piece's chance at the chosen chance, with the same formatting: "Quanto fabricar para ter 90% de chance de tirar as 12 peças de Ferramentas T3 em Raro, todas elas. Para isso, cada ferramenta sozinha precisa sair Rara com cerca de 99,1% de chance (0,9913¹² ≈ 90%). Cada lote leva a chance ao próximo degrau; …". A single piece's text doesn't change.
 - **The plan:** in the goal panel (`RarityGoalPanel`), with the line of the plan's current batch marked ("← o plano está aqui"). The current batch is the lowest batch among the pieces not marked "já saiu".
 - The lines always use the goal's full set size (12), done pieces included: they describe what the plan's quantities were built for. *Claude's call.*
 
