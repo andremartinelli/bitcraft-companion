@@ -1,6 +1,7 @@
 import { Prisma } from '@/generated/prisma/client.ts'
 import { db, type Db } from '@/lib/db'
 import { buildRecipeGraph, loadGraphRows, serializeGraph } from '@/services/calculator/recipe_graph'
+import { toPlantingRows } from '@/services/game_data/plantings'
 import type { GameDataSource, RawRow } from '@/services/game_data/source'
 import {
   itemKey,
@@ -100,6 +101,9 @@ export default class GameDataImporter {
       taskKnowledges: await source.read('traveler_task_knowledge_requirement_desc'),
       npcs: await source.read('npc_desc'),
       trades: await source.read('traveler_trade_order_desc'),
+      placements: await source.read('placeable_placement_desc'),
+      interactions: await source.read('placeable_interaction_desc'),
+      growths: await source.read('placeable_growth_desc'),
     }
 
     // Transform everything first: a format error must stop the import before any write.
@@ -109,8 +113,9 @@ export default class GameDataImporter {
       tables.buildings.map((b: RawRow) => [b.id, b.name])
     )
     const listRows = toItemListRows(tables.lists)
+    const plantingRows = toPlantingRows(tables.placements, tables.interactions, tables.growths)
     const recipeRows = [
-      ...toCraftingRecipeRows(tables.crafting, names),
+      ...toCraftingRecipeRows(tables.crafting, names, plantingRows),
       ...toConstructionRecipeRows(tables.construction, buildingNames),
     ]
     const claimTechRows = toClaimTechRows(tables.claimTechs)
@@ -180,7 +185,12 @@ export default class GameDataImporter {
         await markRemoved(tx, 'traveler_trades', stamp)
 
         this.onProgress('Grafo de receitas da calculadora')
-        const graph = buildRecipeGraph(await loadGraphRows(tx))
+        // The crops' growth only goes into the graph: no table of their own
+        const plantings = plantingRows.flatMap((row) => {
+          const seedId = itemIds.get(row.seed.key)
+          return seedId === undefined ? [] : [{ seedId, growMinutes: row.growMinutes }]
+        })
+        const graph = buildRecipeGraph({ ...(await loadGraphRows(tx)), plantings })
         await tx.recipeGraphSnapshot.create({
           data: { importId: record.id, data: serializeGraph(graph) },
         })

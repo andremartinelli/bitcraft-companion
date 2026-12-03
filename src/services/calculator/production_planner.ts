@@ -2,13 +2,8 @@ import { HIDDEN_VERBS } from '@/models/recipe'
 import type { RecipeGraph } from '@/services/calculator/recipe_graph'
 import type { GraphRecipe, Producer } from '@/services/calculator/recipe_graph'
 import { recipePenalty } from '@/services/calculator/recipe_preferences'
-import {
-  farmShape,
-  FERTILIZER_PER_PLANTING,
-  growMinutes,
-  SEEDS_PER_PLANTING,
-  type FarmShape,
-} from '@/services/calculator/seed_farm'
+import { farmShape, type FarmShape } from '@/services/calculator/seed_farm'
+import { PLANT_VERB } from '@/services/calculator/steps_view'
 
 /**
  * What the user asked: items to make, recipe choices and what they already have.
@@ -72,7 +67,7 @@ export interface PlanFarm {
     | { kind: 'upgrade'; recipeId: number; quantity: number }
     | { kind: 'wild'; itemId: number; quantity: number }
     | null
-  /** Plantings of 5, the wild one included, over `cycles` waits of `growMinutes` */
+  /** Plantings, the wild one included, over `cycles` waits of `growMinutes` */
   plantings: number
   cycles: number
   growMinutes: number
@@ -472,22 +467,15 @@ export function plan(
       ]
     }
 
-    // Its seeds are made above, from its harvest (Basic Wispweave Seeds for a
-    // Chemical Catalyst, made by the Upgrade): they don't come back, so without
-    // a choice it grows from another planting (3 Wild Fiberplant Seeds)
-    let { producer } = picked
-    const looped = graph.replantedSeed(producer.recipeId, itemId)?.itemId
-    if (looped !== undefined && path.has(looped) && state.choices[itemId] === undefined) {
-      const takesSeed = (r: GraphRecipe) => r.inputs.some((i) => i.itemId === looped)
-      producer = defaultProducer(graph, itemId, takesSeed) ?? producer
-    }
+    const { producer } = picked
     const recipe = graph.recipes.get(producer.recipeId)!
     const childApproximate = approximate || !producer.deterministic
     node.recipeId = recipe.id
     node.approximate = childApproximate
-    if (producer.deterministic) {
-      // Whole crafts: what an earlier one made over its need covers this one
-      // first (2 Leather Straps per craft, 1 here and 1 elsewhere: 1 craft)
+    if (producer.deterministic || recipe.verb === PLANT_VERB) {
+      // Whole crafts, and whole plantings (5 seeds each): what an earlier one
+      // made over its need covers this one first (2 Leather Straps per craft,
+      // 1 here and 1 elsewhere: 1 craft)
       const before = spare.get(itemId) ?? 0
       node.crafts = Math.max(0, Math.ceil((missing - before) / producer.yield - EPSILON))
       spare.set(itemId, before + node.crafts * producer.yield - missing)
@@ -499,7 +487,7 @@ export function plan(
     effort.set(skill, (effort.get(skill) ?? 0) + recipe.actionsRequired * node.crafts)
 
     const childPath = new Set(path).add(itemId)
-    const seed = graph.replantedSeed(recipe.id, itemId)?.itemId
+    const seed = graph.replantedSeed(recipe.id)?.itemId
     // Replanted unless the seed is made above (then it loops: a chosen recipe shows the cycle)
     node.children =
       node.crafts > 0
@@ -594,13 +582,12 @@ export function plan(
 
   const tierOf = (itemId: number) => graph.items.get(itemId)?.tier ?? 0
   const tagOf = (itemId: number) => graph.items.get(itemId)?.tag ?? null
-  const takes = (other: number) => (r: GraphRecipe) => r.inputs.some((i) => i.itemId === other)
   /** What a farm plants with and how it starts: the Upgrade, else (T1) wild seeds */
   const farmInfo = (seedId: number) => {
     const seed = graph.farmSeed(seedId)!
     const planting = graph.recipes.get(seed.recipeId)!
-    const upgrade = defaultProducer(graph, seedId, takes(seed.plantId))
-    const wild = upgrade ? undefined : defaultProducer(graph, seed.plantId, takes(seedId))
+    const upgrade = defaultProducer(graph, seedId, (r) => r.verb === PLANT_VERB)
+    const wild = upgrade ? undefined : defaultProducer(graph, seedId)
     const wildId = wild
       ? graph.recipes
           .get(wild.recipeId)!
@@ -644,9 +631,10 @@ export function plan(
         multiplier: info.seed.multiplier,
         canUpgrade: info.upgrade !== undefined,
         maxCycles: caps.get(next),
+        perPlanting: info.seed.seeds,
       })
       shapes.set(next, shape)
-      cost += shape.plantings * FERTILIZER_PER_PLANTING
+      cost += shape.plantings * info.seed.fertilizer
       if (!shape.upgrade || !info.upgrade) continue
       const crafts = Math.ceil(shape.upgrade / info.upgrade.yield - EPSILON)
       for (const input of graph.recipes.get(info.upgrade.recipeId)!.inputs) {
@@ -675,7 +663,7 @@ export function plan(
             .inputs.filter((i) => shapes.has(i.itemId) && i.itemId !== id)
             .map((i) => waitOf(i.itemId))
         : []
-      const wait = shape.cycles * growMinutes(tierOf(id)) + Math.max(0, ...below)
+      const wait = shape.cycles * farmInfo(id).seed.growMinutes + Math.max(0, ...below)
       waits.set(id, wait)
       return wait
     }
@@ -720,6 +708,7 @@ export function plan(
         multiplier: info.seed.multiplier,
         canUpgrade: info.upgrade !== undefined,
         maxCycles,
+        perPlanting: info.seed.seeds,
       })
     const shape = shapeWith(caps.get(seedId))
     const path = new Set([seedId])
@@ -729,13 +718,13 @@ export function plan(
       children.push(madeBy(seedId, shape.upgrade, info.upgrade, path))
       start = { kind: 'upgrade', recipeId: info.upgrade.recipeId, quantity: shape.upgrade }
     } else if (shape.wild && info.wildId !== undefined) {
-      const quantity = shape.wild * SEEDS_PER_PLANTING
+      const quantity = shape.wild * info.seed.seeds
       children.push(expand(info.wildId, quantity, path, true, seedId))
       start = { kind: 'wild', itemId: info.wildId, quantity }
     }
     if (info.fertilizerId !== null && shape.plantings) {
       children.push(
-        expand(info.fertilizerId, shape.plantings * FERTILIZER_PER_PLANTING, path, true, seedId)
+        expand(info.fertilizerId, shape.plantings * info.seed.fertilizer, path, true, seedId)
       )
     }
     return {
@@ -745,7 +734,7 @@ export function plan(
       start,
       plantings: shape.plantings,
       cycles: shape.cycles,
-      growMinutes: growMinutes(tierOf(seedId)),
+      growMinutes: info.seed.growMinutes,
       limited: caps.has(seedId) && shape.cycles < shapeWith().cycles,
       fertilizerId: info.fertilizerId,
       children,

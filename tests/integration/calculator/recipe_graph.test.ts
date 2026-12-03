@@ -7,7 +7,7 @@ import {
   getRecipeGraph,
   loadGraphRows,
 } from '@/services/calculator/recipe_graph'
-import { importTables } from '../../helpers/game_data'
+import { importTables, withInfusedWispweave } from '../../helpers/game_data'
 
 describe('recipe graph', () => {
   test('the snapshot of the import is the graph the tables give', async () => {
@@ -43,9 +43,44 @@ describe('recipe graph', () => {
     const old = JSON.parse(gunzipSync(data).toString('utf8'))
     delete old.purchases
     delete old.hexCoin
+    delete old.plantings
 
     const graph = deserializeGraph(new Uint8Array(gzipSync(JSON.stringify(old))))
-    expect([graph.purchases.size, graph.hexCoinId]).toEqual([0, null])
+    expect([graph.purchases.size, graph.hexCoinId, graph.plantings.size]).toEqual([0, null, 0])
+  })
+
+  test('plants the crops as the game data does: seeds to Products, no Plant', async () => {
+    const { importId } = await importTables(withInfusedWispweave())
+    const id = async (gameId: number) =>
+      (await db.item.findUniqueOrThrow({ where: { kind_gameId: { kind: 'item', gameId } } })).id
+    const seed = await id(3100015)
+
+    const { data } = await db.recipeGraphSnapshot.findUniqueOrThrow({ where: { importId } })
+    const graph = deserializeGraph(data)
+    // The Basic Snap Trap of the fixtures is no crop: no growth
+    expect([...graph.plantings.keys()]).toEqual([seed])
+    const farm = graph.farmSeed(seed)!
+    expect(farm).toEqual({
+      recipeId: expect.any(Number),
+      seeds: 5,
+      fertilizer: 3,
+      growMinutes: 60,
+      multiplier: expect.closeTo(1.6),
+    })
+    const planting = graph.recipes.get(farm.recipeId)!
+    expect([planting.name, planting.stationName]).toEqual(['Grow Infused Wispweave Products', null])
+    expect(planting.inputs).toEqual([
+      { itemId: seed, quantity: 5 },
+      { itemId: await id(3100001), quantity: 3 },
+      { itemId: await id(11007), quantity: 1 },
+    ])
+    // 5 Products: ≈ 8 seeds and ≈ 25 filament
+    const filament = graph.producers.get(await id(3100017))!
+    expect(filament.map((p) => [p.recipeId, p.yield])).toEqual([
+      [farm.recipeId, expect.closeTo(25)],
+    ])
+    expect(await db.item.count({ where: { gameId: 3100016 } })).toBe(0)
+    expect(await db.recipe.count({ where: { gameId: 310018 } })).toBe(0)
   })
 
   test('the graph is kept until the next import', async () => {

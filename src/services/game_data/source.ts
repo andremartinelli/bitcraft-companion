@@ -22,6 +22,10 @@ export const GAME_TABLES = [
   'traveler_task_knowledge_requirement_desc',
   'npc_desc',
   'traveler_trade_order_desc',
+  // Farming: how a crop is planted, fertilized, watered, grows and is harvested
+  'placeable_placement_desc',
+  'placeable_interaction_desc',
+  'placeable_growth_desc',
 ] as const
 
 export type GameTable = (typeof GAME_TABLES)[number]
