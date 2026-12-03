@@ -11,6 +11,7 @@ import {
   rarityPage,
   undoRarityBatch,
 } from '@/services/rarity/rarity_calculator'
+import { findLadder } from '@/models/rarity_ladder'
 import { importTables, withWovenShorts } from '../../helpers/game_data'
 
 const idOf = async (gameId: number) =>
@@ -156,6 +157,44 @@ describe('rarity calculator', () => {
     ])
     expect((await targetsOf(plan.id)).find((t) => t.startsWith('9120x'))).toBe(shortsBefore)
     expect((await findPlan(plan.id))!.notes).toContain('lote 2 de 3 (até 75%)')
+  })
+
+  test('the plan page data: chance lines, rungs and undo', async () => {
+    await importTables(withWovenShorts(undefined, { withShirt: true }))
+    const created = await createRarityPlan(userId, {
+      subject: { set: { key: 'cloth', tier: 3, style: 'Plated' } },
+      rarity: 2,
+      strategy: 'final',
+      chance: 90,
+    })
+    if (!('planId' in created)) throw new Error(created.error)
+    const plan = (await findPlan(created.planId))!
+    const summary = (await rarityGoalSummary(plan.id))!
+    expect(summary.chance.lines).toHaveLength(3)
+    expect(summary.chance.current).toBe(0)
+    expect(summary.canUndo).toBe(false)
+    const ladder = (await findLadder(await idOf(9125)))!
+    expect(summary.rungs.map((r) => r.tier)).toEqual(ladder.tiers.map((t) => t.tier))
+    expect(summary.rungs.at(-1)!.itemIds).toHaveLength(2)
+    expect(summary.rungs.at(-1)!.rule.length).toBeGreaterThan(0)
+    expect(summary.rungs.map((r) => r.numbers).filter(Boolean)).toSatisfy((all: string[]) =>
+      all.every((n) =>
+        /^Neste plano: até \d+ Recrafts (\(com .+\) )?e \d+ Scraps de cada peça\.$/.test(n)
+      )
+    )
+
+    expect(await addRarityBatch(plan, userId)).toBeNull()
+    const after = (await rarityGoalSummary(plan.id))!
+    expect(after.canUndo).toBe(true)
+    expect(after.chance.current).toBe(1)
+
+    // The shorts came out; the shirt is the lowest batch left
+    expect(await undoRarityBatch((await findPlan(plan.id))!, userId)).toBeNull()
+    await addRarityBatch((await findPlan(plan.id))!, userId)
+    const shorts = (await rarityGoalSummary(plan.id))!.pieces[0].itemId
+    await setRarityPieceDone(plan.id, shorts, true)
+    await addRarityBatch((await findPlan(plan.id))!, userId)
+    expect((await rarityGoalSummary(plan.id))!.chance.current).toBe(2)
   })
 
   test('refuses a rarity the item cannot reach', async () => {

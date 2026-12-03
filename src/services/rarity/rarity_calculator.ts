@@ -7,6 +7,8 @@ import {
   type RarityGoal,
 } from '@/models/plan_rarity_goal'
 import { findLadder } from '@/models/rarity_ladder'
+import { chanceLines } from '@/services/rarity/chance_text'
+import type { RungInput } from '@/services/rarity/rung_view'
 import { withRecipeChoices } from '@/models/user_recipe_choice'
 import { calculate } from '@/services/calculator/calculate'
 import { getRecipeGraph } from '@/services/calculator/recipe_graph'
@@ -22,6 +24,7 @@ import {
   goalLine,
   howTo,
   RARITY_SETS,
+  rungRule,
   rarityName,
   STRATEGY_LABELS,
 } from '@/services/rarity/plan_state'
@@ -112,12 +115,22 @@ function simulationKey(piece: Piece, target: number, strategy: Strategy) {
   return JSON.stringify([tiers, target, strategy, piece.startingScrap])
 }
 
+/** The simulations the plan page asks for on every save; the oldest of 64 goes first */
+class SimulationCache extends Map<string, Simulation | null> {
+  override set(key: string, value: Simulation | null) {
+    super.set(key, value)
+    if (this.size > 64) this.delete(this.keys().next().value!)
+    return this
+  }
+}
+const simulationCache = new SimulationCache()
+
 export function strategyReport(
   pieces: Piece[],
   target: number,
   strategy: Strategy,
   chance: number,
-  memo = new Map<string, Simulation | null>()
+  memo: Map<string, Simulation | null> = simulationCache
 ): StrategyReport {
   const reports: PieceReport[] = []
   for (const piece of pieces) {
@@ -428,6 +441,50 @@ function hrefOf(goal: RarityGoal) {
   return `/rarity?${what}&rarity=${goal.rarity}&chance=${goal.chance}`
 }
 
+/** One rung per tier of the pieces: its rule, its pieces and the Recrafts and Scraps the plan has there */
+async function rungsOf(goal: RarityGoal, noun: 'ferramenta' | 'peça'): Promise<RungInput[]> {
+  const ladders = await Promise.all(goal.pieces.map((p) => findLadder(p.itemId)))
+  if (ladders.some((ladder) => !ladder)) return []
+  const pieces = goal.pieces.map((p, index) => ({
+    ladder: ladders[index]!,
+    startingScrap: p.startingScrap,
+  }))
+  const report = strategyReport(pieces, goal.rarity, goal.strategy, goal.chance)
+  return tiersOf(pieces).map((tier) => {
+    const having = pieces.flatMap((piece, i) => {
+      const at = piece.ladder.tiers.findIndex((t) => t.tier === tier)
+      return at < 0 ? [] : [{ piece, at, i }]
+    })
+    const first = having[0]
+    const solvent = first.piece.ladder.tiers[first.at].recraft.find((r) => r)?.solvents[0]
+    // Each piece's numbers at the batch it is on now
+    const counts = report.tooUnlikely
+      ? []
+      : having.map(({ at, i }) => {
+          const batch = report.pieces[i].batches[goal.pieces[i].batches - 1]
+          return { recrafts: batch.recrafts[at], scraps: batch.scraps[at] }
+        })
+    const sum = (key: 'recrafts' | 'scraps') => counts.reduce((total, c) => total + c[key], 0)
+    const same = counts.every(
+      (c) => c.recrafts === counts[0].recrafts && c.scraps === counts[0].scraps
+    )
+    const [recrafts, scraps] = [sum('recrafts'), sum('scraps')]
+    const each = counts.length === 1 ? '' : same ? ` de cada ${noun}` : ' no total'
+    const [n, m] =
+      same && counts.length ? [counts[0].recrafts, counts[0].scraps] : [recrafts, scraps]
+    return {
+      tier,
+      name: first.piece.ladder.tiers[first.at].name,
+      itemIds: having.map(({ piece, at }) => piece.ladder.tiers[at].pieces[0]),
+      rule: rungRule(first.piece.ladder, first.at, goal.rarity, goal.strategy),
+      numbers:
+        counts.length && (n || m)
+          ? `Neste plano: até ${n} Recrafts${n && solvent ? ` (com ${first.piece.ladder.itemNames[solvent.itemId]})` : ''} e ${m} Scraps${each}.`
+          : null,
+    }
+  })
+}
+
 /** The plan's goal, its pieces and their batches, for the plan page; null for a plan that has none */
 export async function rarityGoalSummary(planId: number) {
   const goal = await findRarityGoal(planId)
@@ -437,7 +494,22 @@ export async function rarityGoalSummary(planId: number) {
   const furthest = Math.max(...goal.pieces.map((p) => p.batches))
   const name = goalName(goal)
   const waiting = goal.pieces.filter((p) => !p.done && p.batches < steps.length)
+  const open = goal.pieces.filter((p) => !p.done)
+  const noun = goal.quickPlan === 'tools' ? 'ferramenta' : 'peça'
+  const [rungs, undo] = await Promise.all([rungsOf(goal, noun), lastRarityBatch(planId)])
   return {
+    chance: {
+      lines: chanceLines({
+        steps,
+        pieces: goal.pieces.length,
+        noun,
+        rarity: goal.rarity,
+        pieceName: name,
+      }),
+      current: open.length ? Math.min(...open.map((p) => p.batches)) - 1 : steps.length - 1,
+    },
+    rungs,
+    canUndo: undo !== null,
     line: goalLine(name, goal.rarity, goal.strategy, furthest, steps.length, steps[furthest - 1]),
     /** Only for a set: each piece, its batch and whether it came out */
     pieces:
