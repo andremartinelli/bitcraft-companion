@@ -59,6 +59,48 @@ describe('game data transform', () => {
     expect(rows.map((row) => row.gameId)).toEqual([2, 3])
   })
 
+  test('the retired "Grow" from seeds becomes a planting with the guide\'s numbers', () => {
+    const [recipe] = fixtureTables().crafting_recipe_desc
+    const stack = (item_id: number, quantity: number) => ({ item_id, quantity, item_type: 'Item' })
+    const grow = (id: number, inputs: ReturnType<typeof stack>[]) => ({
+      ...recipe,
+      id,
+      name: 'Grow {0}',
+      required_knowledges: [12345],
+      hide_without_required_knowledge: true,
+      building_requirement: { building_type: 99, tier: 1 },
+      consumed_item_stacks: inputs,
+      crafted_item_stacks: [stack(30, 1)],
+    })
+    const names = new Map([
+      ['item:10', 'Infused Wispweave Seeds'],
+      ['item:20', 'Infused Fertilizer'],
+      ['item:11007', 'Water Bucket'],
+      ['item:30', 'Infused Wispweave Plant'],
+      ['item:31', 'Fine Wispweave Plant'],
+    ] as const)
+    const rows = toCraftingRecipeRows(
+      [grow(1, [stack(10, 1), stack(20, 1)]), grow(2, [stack(31, 5), stack(20, 1)])],
+      new Map(names)
+    )
+
+    expect(rows).toHaveLength(1)
+    const [planting] = rows
+    expect(planting).toMatchObject({
+      gameId: 1,
+      name: 'Grow Infused Wispweave Plant',
+      verb: 'Grow',
+      buildingTypeId: null,
+      hiddenWithoutKnowledge: false,
+      inputs: [
+        { key: 'item:10', quantity: 5 },
+        { key: 'item:20', quantity: 3 },
+        { key: 'item:11007', quantity: 1 },
+      ],
+      outputs: [{ key: 'item:30', quantity: 5 }],
+    })
+  })
+
   test('stops on a recipe with two skill requirements', () => {
     const [recipe] = fixtureTables().crafting_recipe_desc
     recipe.level_requirements.push({ skill_id: 3, level: 1 })
