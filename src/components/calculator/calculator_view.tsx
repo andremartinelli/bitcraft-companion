@@ -14,6 +14,7 @@ import {
 } from '@chakra-ui/react'
 import type { ReactNode } from 'react'
 import { updateRecipeChoice } from '@/app/(app)/recipe_choices/actions'
+import type { RungView } from '@/services/rarity/rung_view'
 import { CalculatorResult } from '@/components/calculator/calculator_result'
 import { ItemPicker } from '@/components/calculator/item_picker'
 import { addItemList } from '@/services/calculator/item_list'
@@ -58,6 +59,8 @@ export interface CalculatorViewProps {
   stepsSetting: StepsSetting
   /** In a plan: this account's "Etapas de outras profissões" there */
   saveOtherSteps?: (mode: OtherStepsMode) => Promise<void>
+  /** A rarity plan's Steps by rung: they gain "Por degrau" */
+  byRung?: RungView
 }
 
 /** A quantity from a field; a blank one changes nothing */
@@ -81,6 +84,7 @@ export function CalculatorView({
   pickerActions,
   stepsSetting,
   saveOtherSteps,
+  byRung,
 }: CalculatorViewProps) {
   const change = (next: CalculatorState) => {
     if (next !== state) onChange(next)
@@ -268,8 +272,8 @@ export function CalculatorView({
       <Flex gap="3" align="center" wrap="wrap" mb="4" minH="8">
         {panel.inventory.available && (
           <Text textStyle="sm" color="fg.muted">
-            Inventário sincronizado <TimeAgo value={panel.inventory.syncedAt} /> · o
-            &quot;já tenho&quot; digitado tem prioridade
+            Inventário sincronizado <TimeAgo value={panel.inventory.syncedAt} /> · o &quot;já
+            tenho&quot; digitado tem prioridade
           </Text>
         )}
         {inventoryControls}
@@ -287,6 +291,7 @@ export function CalculatorView({
         storageKey={storageKey}
         stepsSetting={stepsSetting}
         saveOtherSteps={saveOtherSteps}
+        byRung={byRung}
         onChoice={(itemId, value) => {
           change(setChoice(state, itemId, value))
           // A recipe (not "Automático" or raw material) becomes the account's default

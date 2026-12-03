@@ -1,5 +1,6 @@
 import { rarityLabel } from '@/lib/format'
 import type { CalculatorState } from '@/services/calculator/production_planner'
+import { rarityFeminine } from '@/services/rarity/chance_text'
 import { RARITIES, type Ladder } from '@/services/rarity/ladder'
 import type { Strategy } from '@/services/rarity/simulate'
 
@@ -83,32 +84,58 @@ export function goalLine(
   )
 }
 
-const keepAndRecraft = (name: string) =>
-  `Guarde a melhor ${name} abaixo disso e desmanche as outras (Scrap, na Scrap Bench); ` +
-  'uma melhor que a guardada fica, e a antiga vira sucata. Quando a sucata do tier pagar, ' +
-  'faça Recraft da guardada (sucata + Reforging Solvent). Se falhar, ela volta igual e dá para tentar de novo.'
+const KEEP_AND_RECRAFT =
+  'Das outras: guarde a melhor e desmanche o resto (Scrap). Quando a sucata pagar, ' +
+  'faça Recraft da guardada (sucata + Reforging Solvent); se falhar, ela volta igual.'
 
-/** The strategy's rules for this piece, as steps in Portuguese */
-export function howTo(ladder: Ladder, target: number, strategy: Strategy): string[] {
-  const [bottom, ...rest] = ladder.tiers
-  const top = ladder.tiers.at(-1)!
-  const wanted = rarityName(target)
-  if (strategy === 'final') {
+/** The material word of a tier: "Pyrelite" of "Pyrelite Axe", so one rule fits every piece of a set */
+const material = (tier: Ladder['tiers'][number]) => tier.name.split(' ')[0]
+
+/** The rarity a piece of this tier needs to go up (the target, or the most the tier can give) */
+const neededAt = (ladder: Ladder, index: number, target: number) =>
+  Math.min(target, ladder.tiers[index].cap)
+
+/** What differs at this rung, without the keep/scrap/Recraft line */
+function rungBody(ladder: Ladder, index: number, target: number, strategy: Strategy): string[] {
+  const below = material(ladder.tiers[Math.max(index - 1, 0)])
+  if (index === 0)
     return [
-      `Fabrique uma ${bottom.name} e suba-a tier por tier até ${top.name}, uma de cada vez.`,
-      `Saiu ${top.name} ${wanted}: pronto, pare.`,
-      keepAndRecraft(top.name),
-      'Acabou o lote sem ela? Adicione mais um lote ao plano.',
+      `Fabrique. No T${ladder.tiers[0].tier} toda peça sai Comum: todas sobem para o degrau 2.`,
     ]
+  if (index < ladder.tiers.length - 1) {
+    return strategy === 'final'
+      ? [`Fabrique a partir das ${below}. Todas sobem, qualquer raridade: não desmanche aqui.`]
+      : [
+          `Fabrique a partir das ${below}. Só sobe a que sair ${rarityFeminine(neededAt(ladder, index, target), false)}.`,
+        ]
   }
+  const from =
+    strategy === 'final'
+      ? `Fabrique a partir das ${below}`
+      : `Fabrique só com as ${below} que saíram ${rarityFeminine(neededAt(ladder, index - 1, target), true)}`
+  return [`${from}. Pare quando sair ${rarityFeminine(target, false)}.`]
+}
+
+/** The rule lines of the rung at ladder.tiers[index] */
+export function rungRule(
+  ladder: Ladder,
+  index: number,
+  target: number,
+  strategy: Strategy
+): string[] {
+  const keeps = index === ladder.tiers.length - 1 || (index > 0 && strategy === 'ladder')
+  return [...rungBody(ladder, index, target, strategy), ...(keeps ? [KEEP_AND_RECRAFT] : [])]
+}
+
+/** The strategy's rules for this piece, as steps in Portuguese: what differs per tier, then the keep rule once */
+export function howTo(ladder: Ladder, target: number, strategy: Strategy): string[] {
   return [
-    `Fabrique ${bottom.name} e suba cada uma para ${rest[0].name}.`,
-    ...rest.slice(0, -1).map((tier) => {
-      const needed = Math.min(target, tier.cap)
-      return `No ${tier.name}, só sobe a que sair ${rarityName(needed)}. ${keepAndRecraft(tier.name)}`
-    }),
-    `No ${top.name}, pare quando sair ${wanted}. ${keepAndRecraft(top.name)}`,
-    'Acabou o lote sem ela? Adicione mais um lote ao plano.',
+    ...ladder.tiers.flatMap((_, index) => rungBody(ladder, index, target, strategy)),
+    // No "Das outras:" here: nothing before it says which ones
+    'Em cada degrau, das peças que não sobem: guarde a melhor e desmanche o resto (Scrap, na Scrap Bench). ' +
+      'Quando a sucata pagar, faça Recraft da guardada (sucata + Reforging Solvent); se falhar, ela volta igual. ' +
+      'Se sair uma melhor que a guardada, ela passa a ser a guardada.',
+    'Acabou o lote sem ela? Use "Mais um lote" no plano.',
   ]
 }
 

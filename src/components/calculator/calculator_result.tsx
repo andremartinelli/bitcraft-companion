@@ -23,6 +23,7 @@ import { OtherStepsSelect } from '@/components/calculator/other_steps_select'
 import { CommitInput } from '@/components/ui/commit_input'
 import { DetailsSummary as Summary, RememberedDetails } from '@/components/ui/remembered_details'
 import { formatNumber } from '@/lib/format'
+import type { RungView } from '@/services/rarity/rung_view'
 import type { CalculatorPanel, PresentedNode } from '@/services/calculator/presenter'
 import {
   haveTone,
@@ -56,6 +57,8 @@ interface ResultProps {
   stepsSetting: StepsSetting
   /** In a plan: "Etapas de outras profissões" for this account, in this plan */
   saveOtherSteps?: (mode: OtherStepsMode) => Promise<void>
+  /** A rarity plan's Steps by rung (computed on the server: the grouping imports the database), which add "Por degrau", the default view */
+  byRung?: RungView
 }
 
 function Hint({ children }: { children: ReactNode }) {
@@ -633,6 +636,8 @@ const countOf = (total: number, done: number) =>
 
 const DONE_MODES = ['show', 'collapse', 'hide'] as const
 const VIEWS = ['round', 'profession'] as const
+const RUNG_VIEWS = ['rung', 'round', 'profession'] as const
+const VIEW_LABELS = { rung: 'Por degrau', round: 'Por rodada', profession: 'Por profissão' }
 
 /**
  * The calculation: round 1 gathers the raw materials; the next ones make
@@ -646,10 +651,15 @@ export function CalculatorResult({
   onOwned,
   stepsSetting,
   saveOtherSteps,
+  byRung,
 }: ResultProps) {
   const [doneMode, setDoneMode] = useStoredChoice(`done-steps:${storageKey}`, 'show', DONE_MODES)
   const hideDone = doneMode === 'hide'
-  const [view, setView] = useStoredChoice(`steps-view:${storageKey}`, 'round', VIEWS)
+  const [view, setView] = useStoredChoice(
+    `steps-view:${storageKey}`,
+    byRung ? 'rung' : 'round',
+    byRung ? RUNG_VIEWS : VIEWS
+  )
   const mine = stepsSetting.professions
   const mode = stepsSetting.otherSteps
   const other = (skill: string | null) =>
@@ -662,89 +672,96 @@ export function CalculatorResult({
       gatheringFirst
     )
   const collapsed = (skill: string | null) => mode === 'collapse' && other(skill)
+  const rungItems = new Set(byRung?.rungs.flatMap((r) => r.itemIds))
+  const inRung = (step: Step) => rungItems.has(step.itemId)
   /** What "Esconder" leaves out that is still to do: said, so the plan doesn't look complete */
   const hiddenCount =
     mode === 'hide'
       ? panel.professions
           .filter((group) => other(group.skill))
           .flatMap((group) => group.entries)
+          // "Por degrau": the rung steps are the plan's goal, always shown
+          .filter((entry) => entry.kind === 'material' || !(view === 'rung' && inRung(entry.step)))
           .filter((entry) => (entry.kind === 'material' ? !entry.row.complete : !entry.step.done))
           .length
       : 0
 
+  /** Each round's crafts by profession; "Por degrau" passes its renumbered preparation rounds */
+  const renderCrafts = (rounds: Round[], prep: boolean) =>
+    rounds.map((round: Round) => {
+      const professions = visible(round.professions)
+      // Every profession of the round hidden: nothing to draw
+      if (!professions.length) return null
+      return (
+        <RoundBox
+          key={round.round}
+          title={`${prep ? 'Preparar · ' : ''}Rodada ${round.round}`}
+          count={round.countLabel}
+          rememberKey={`${storageKey}:${prep ? 'prep' : 'round'}:${round.round}`}
+          complete={round.complete}
+        >
+          {professions.map((profession) => (
+            <ProfessionBox
+              key={profession.key}
+              name={profession.name}
+              count={profession.countLabel}
+              rememberKey={`${storageKey}:${prep ? 'prep' : 'round'}:${round.round}:${profession.key}`}
+              complete={profession.complete}
+              collapsed={collapsed(profession.skill)}
+            >
+              {profession.entries.map((step) => (
+                <StepRow key={`${step.itemId}:${step.recipeId}`} step={step} onChoice={onChoice} />
+              ))}
+            </ProfessionBox>
+          ))}
+        </RoundBox>
+      )
+    })
+
+  const renderGather = (prep = false) => (
+    <RoundBox
+      title={`${prep ? 'Preparar · ' : ''}Rodada 1 · Coletar`}
+      count={
+        panel.gathered.length
+          ? `${panel.materialsDone} de ${panel.gathered.length} completas`
+          : 'nada a coletar'
+      }
+      rememberKey={`${storageKey}:round:1`}
+      complete={panel.gatherComplete}
+    >
+      {visible(panel.materialGroups).map((group) => (
+        <ProfessionBox
+          key={group.key}
+          name={group.name}
+          count={`${group.entries.length} ${group.entries.length === 1 ? 'item' : 'itens'}${
+            group.doneCount
+              ? ` · ${group.doneCount} ${group.doneCount === 1 ? 'completo' : 'completos'}`
+              : ''
+          }`}
+          rememberKey={`${storageKey}:round:1:${group.key}`}
+          complete={group.complete}
+          collapsed={collapsed(group.skill)}
+        >
+          {group.entries.map((row) => (
+            <MaterialRow key={row.itemId} row={row} />
+          ))}
+        </ProfessionBox>
+      ))}
+      <Hint>
+        {panel.gathered.length
+          ? 'Passe o mouse em um card para ver onde está o item.'
+          : panel.otherSources
+            ? 'Nada para coletar no mundo.'
+            : 'Nada para coletar: vocês já têm tudo.'}
+      </Hint>
+    </RoundBox>
+  )
+
   /** "Por rodada": gathering by profession, then each round's crafts by profession */
   const renderRounds = () => (
     <>
-      <RoundBox
-        title="Rodada 1 · Coletar"
-        count={
-          panel.gathered.length
-            ? `${panel.materialsDone} de ${panel.gathered.length} completas`
-            : 'nada a coletar'
-        }
-        rememberKey={`${storageKey}:round:1`}
-        complete={panel.gatherComplete}
-      >
-        {visible(panel.materialGroups).map((group) => (
-          <ProfessionBox
-            key={group.key}
-            name={group.name}
-            count={`${group.entries.length} ${group.entries.length === 1 ? 'item' : 'itens'}${
-              group.doneCount
-                ? ` · ${group.doneCount} ${group.doneCount === 1 ? 'completo' : 'completos'}`
-                : ''
-            }`}
-            rememberKey={`${storageKey}:round:1:${group.key}`}
-            complete={group.complete}
-            collapsed={collapsed(group.skill)}
-          >
-            {group.entries.map((row) => (
-              <MaterialRow key={row.itemId} row={row} />
-            ))}
-          </ProfessionBox>
-        ))}
-        <Hint>
-          {panel.gathered.length
-            ? 'Passe o mouse em um card para ver onde está o item.'
-            : panel.otherSources
-              ? 'Nada para coletar no mundo.'
-              : 'Nada para coletar: vocês já têm tudo.'}
-        </Hint>
-      </RoundBox>
-
-      {panel.rounds.map((round: Round) => {
-        const professions = visible(round.professions)
-        // Every profession of the round hidden: nothing to draw
-        if (!professions.length) return null
-        return (
-          <RoundBox
-            key={round.round}
-            title={`Rodada ${round.round}`}
-            count={round.countLabel}
-            rememberKey={`${storageKey}:round:${round.round}`}
-            complete={round.complete}
-          >
-            {professions.map((profession) => (
-              <ProfessionBox
-                key={profession.key}
-                name={profession.name}
-                count={profession.countLabel}
-                rememberKey={`${storageKey}:round:${round.round}:${profession.key}`}
-                complete={profession.complete}
-                collapsed={collapsed(profession.skill)}
-              >
-                {profession.entries.map((step) => (
-                  <StepRow
-                    key={`${step.itemId}:${step.recipeId}`}
-                    step={step}
-                    onChoice={onChoice}
-                  />
-                ))}
-              </ProfessionBox>
-            ))}
-          </RoundBox>
-        )
-      })}
+      {renderGather()}
+      {renderCrafts(panel.rounds, false)}
     </>
   )
 
@@ -786,7 +803,7 @@ export function CalculatorResult({
                 Etapas
               </Heading>
               <HStack gap="0" role="group" aria-label="Agrupar as etapas">
-                {VIEWS.map((value) => (
+                {(byRung ? RUNG_VIEWS : VIEWS).map((value) => (
                   <Button
                     key={value}
                     size="xs"
@@ -794,7 +811,7 @@ export function CalculatorResult({
                     aria-pressed={view === value}
                     onClick={() => setView(value)}
                   >
-                    {value === 'round' ? 'Por rodada' : 'Por profissão'}
+                    {VIEW_LABELS[value]}
                   </Button>
                 ))}
               </HStack>
@@ -813,7 +830,9 @@ export function CalculatorResult({
             <Hint>
               {view === 'round'
                 ? 'Primeiro, coletar a matéria-prima. Depois, cada item uma vez, somando a árvore inteira: uma rodada só depende das anteriores e, dentro dela, vai por estação. '
-                : 'Cada profissão com a coleta e a fabricação dela, na ordem das rodadas. '}
+                : view === 'rung'
+                  ? 'Primeiro, preparar os materiais. Depois, cada degrau sobe as peças um tier, seguindo a regra dele. '
+                  : 'Cada profissão com a coleta e a fabricação dela, na ordem das rodadas. '}
               No card, o que vocês têm / o que precisa: vermelho abaixo de 60%, amarelo até 99%,
               verde completo. <strong>Riscado é o que vocês já têm:</strong> não precisa fazer nem
               coletar o que vai nele.
@@ -849,63 +868,94 @@ export function CalculatorResult({
             </RoundBox>
           )}
 
-          {view === 'profession'
-            ? visible(panel.professions, true).map((profession: ProfessionSteps) => {
-                const gather = profession.entries.flatMap((e) => (e.kind === 'material' ? [e] : []))
-                const steps = profession.entries.flatMap((e) => (e.kind === 'step' ? [e] : []))
-                const planted = (e: (typeof steps)[number]) => e.step.recipe?.verb === PLANT_VERB
-                // Farming: first what is made, then what is planted (decided 2026-11-27)
-                const stepBoxes = [
-                  { key: 'craft', name: 'Fabricar', entries: steps.filter((e) => !planted(e)) },
-                  { key: 'plant', name: 'Plantar', entries: steps.filter(planted) },
-                ]
-                const gatherDone = gather.filter((e) => e.row.complete).length
-                return (
+          {view === 'rung' && byRung ? (
+            <>
+              {renderGather(true)}
+              {renderCrafts(byRung.prepRounds, true)}
+              {byRung.rungs.map((rung, i) =>
+                // A rung with nothing to craft at its tier is left out
+                rung.steps.length ? (
                   <RoundBox
-                    key={profession.key}
-                    title={profession.name}
-                    count={profession.countLabel}
-                    rememberKey={`${storageKey}:profession:${profession.key}`}
-                    complete={profession.complete}
-                    collapsed={collapsed(profession.skill)}
+                    key={rung.tier}
+                    title={`Degrau ${i + 1} · T${rung.tier} ${rung.name}`}
+                    count={rung.countLabel}
+                    rememberKey={`${storageKey}:rung:${rung.tier}`}
+                    complete={rung.complete}
                   >
-                    {gather.length > 0 && (
+                    {rung.rule.map((line) => (
+                      <Hint key={line}>{line}</Hint>
+                    ))}
+                    {rung.numbers && <Hint>{rung.numbers}</Hint>}
+                    {rung.steps.map((step) => (
+                      <StepRow
+                        key={`${step.itemId}:${step.recipeId}`}
+                        step={step}
+                        onChoice={onChoice}
+                      />
+                    ))}
+                  </RoundBox>
+                ) : null
+              )}
+            </>
+          ) : view === 'profession' ? (
+            visible(panel.professions, true).map((profession: ProfessionSteps) => {
+              const gather = profession.entries.flatMap((e) => (e.kind === 'material' ? [e] : []))
+              const steps = profession.entries.flatMap((e) => (e.kind === 'step' ? [e] : []))
+              const planted = (e: (typeof steps)[number]) => e.step.recipe?.verb === PLANT_VERB
+              // Farming: first what is made, then what is planted (decided 2026-11-27)
+              const stepBoxes = [
+                { key: 'craft', name: 'Fabricar', entries: steps.filter((e) => !planted(e)) },
+                { key: 'plant', name: 'Plantar', entries: steps.filter(planted) },
+              ]
+              const gatherDone = gather.filter((e) => e.row.complete).length
+              return (
+                <RoundBox
+                  key={profession.key}
+                  title={profession.name}
+                  count={profession.countLabel}
+                  rememberKey={`${storageKey}:profession:${profession.key}`}
+                  complete={profession.complete}
+                  collapsed={collapsed(profession.skill)}
+                >
+                  {gather.length > 0 && (
+                    <ProfessionBox
+                      name="Coletar"
+                      count={countOf(gather.length, gatherDone)}
+                      rememberKey={`${storageKey}:profession:${profession.key}:gather`}
+                      complete={gatherDone === gather.length}
+                    >
+                      {gather.map((entry) => (
+                        <MaterialRow key={entry.row.itemId} row={entry.row} />
+                      ))}
+                    </ProfessionBox>
+                  )}
+                  {stepBoxes.map((box) => {
+                    if (!box.entries.length) return null
+                    const done = box.entries.filter((e) => e.step.done).length
+                    return (
                       <ProfessionBox
-                        name="Coletar"
-                        count={countOf(gather.length, gatherDone)}
-                        rememberKey={`${storageKey}:profession:${profession.key}:gather`}
-                        complete={gatherDone === gather.length}
+                        key={box.key}
+                        name={box.name}
+                        count={countOf(box.entries.length, done)}
+                        rememberKey={`${storageKey}:profession:${profession.key}:${box.key}`}
+                        complete={done === box.entries.length}
                       >
-                        {gather.map((entry) => (
-                          <MaterialRow key={entry.row.itemId} row={entry.row} />
+                        {box.entries.map((entry) => (
+                          <StepRow
+                            key={`${entry.step.itemId}:${entry.step.recipeId}`}
+                            step={entry.step}
+                            onChoice={onChoice}
+                          />
                         ))}
                       </ProfessionBox>
-                    )}
-                    {stepBoxes.map((box) => {
-                      if (!box.entries.length) return null
-                      const done = box.entries.filter((e) => e.step.done).length
-                      return (
-                        <ProfessionBox
-                          key={box.key}
-                          name={box.name}
-                          count={countOf(box.entries.length, done)}
-                          rememberKey={`${storageKey}:profession:${profession.key}:${box.key}`}
-                          complete={done === box.entries.length}
-                        >
-                          {box.entries.map((entry) => (
-                            <StepRow
-                              key={`${entry.step.itemId}:${entry.step.recipeId}`}
-                              step={entry.step}
-                              onChoice={onChoice}
-                            />
-                          ))}
-                        </ProfessionBox>
-                      )
-                    })}
-                  </RoundBox>
-                )
-              })
-            : renderRounds()}
+                    )
+                  })}
+                </RoundBox>
+              )
+            })
+          ) : (
+            renderRounds()
+          )}
           {!panel.rounds.length && !panel.buildRound && (
             <Hint>Nada para fabricar: vocês já têm tudo.</Hint>
           )}

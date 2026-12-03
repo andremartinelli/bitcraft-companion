@@ -21,6 +21,7 @@ import { inventoryScope } from '@/services/inventory/scope'
 import { updatePlanOtherSteps, updatePlanSetting } from '@/app/(app)/plans/actions'
 import { stepsSettingOf } from '@/models/user_profession'
 import { quickPlanCatalog } from '@/services/plans/quick_plans'
+import { rungView } from '@/services/rarity/rung_view'
 import { rarityGoalSummary } from '@/services/rarity/rarity_calculator'
 import { planIdSchema } from '@/validators/plan'
 
@@ -114,6 +115,7 @@ export default async function PlanPage({ params }: PlanPageProps) {
         state={state}
         panel={panel}
         stepsSetting={stepsSetting}
+        byRung={rarityGoal ? rungView(panel, rarityGoal.rungs) : undefined}
         saveOtherSteps={updatePlanOtherSteps.bind(null, plan.id)}
         inventoryControls={
           // Keyed: a fragment from a server component reaches the client as a list
