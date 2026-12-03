@@ -161,25 +161,31 @@ const TipTitle = ({ children }: { children: ReactNode }) => (
 function RouteLine({ route }: { route: NonNullable<Routes>['routes'][number] }) {
   const approx = route.approximate ? '≈ ' : ''
   return (
-    <Flex wrap="wrap" columnGap="1.5" align="center">
-      {route.stops.map((stop, index) => (
-        <HStack key={index} gap="1" whiteSpace="nowrap">
-          {index > 0 && <Text as="span">→</Text>}
-          <Text as="span" fontWeight="semibold" fontVariantNumeric="tabular-nums">
-            {approx}
-            {formatNumber(stop.amount)}
-            {'building' in stop && '×'}
+    // A bullet marks where each route starts; a broken line goes on indented after it
+    <HStack align="start" gap="1.5">
+      <Text as="span" aria-hidden>
+        •
+      </Text>
+      <Flex wrap="wrap" columnGap="1.5" align="center">
+        {route.stops.map((stop, index) => (
+          <HStack key={index} gap="1" whiteSpace="nowrap">
+            {index > 0 && <Text as="span">→</Text>}
+            <Text as="span" fontWeight="semibold" fontVariantNumeric="tabular-nums">
+              {approx}
+              {formatNumber(stop.amount)}
+              {'building' in stop && '×'}
+            </Text>
+            {'item' in stop && <ItemIcon assetName={stop.item.iconAssetName} size="4" />}
+            <Text as="span">{'item' in stop ? stop.item.name : stop.building}</Text>
+          </HStack>
+        ))}
+        {route.stops.length === 1 && (
+          <Text as="span" whiteSpace="nowrap">
+            → alvo do plano
           </Text>
-          {'item' in stop && <ItemIcon assetName={stop.item.iconAssetName} size="4" />}
-          <Text as="span">{'item' in stop ? stop.item.name : stop.building}</Text>
-        </HStack>
-      ))}
-      {route.stops.length === 1 && (
-        <Text as="span" whiteSpace="nowrap">
-          → alvo do plano
-        </Text>
-      )}
-    </Flex>
+        )}
+      </Flex>
+    </HStack>
   )
 }
 
