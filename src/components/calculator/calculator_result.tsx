@@ -684,7 +684,11 @@ export function CalculatorResult({
                 collapsed={collapsed(profession.skill)}
               >
                 {profession.entries.map((step) => (
-                  <StepRow key={step.itemId} step={step} onChoice={onChoice} />
+                  <StepRow
+                    key={`${step.itemId}:${step.recipeId}`}
+                    step={step}
+                    onChoice={onChoice}
+                  />
                 ))}
               </ProfessionBox>
             ))}
@@ -840,7 +844,7 @@ export function CalculatorResult({
                         >
                           {box.entries.map((entry) => (
                             <StepRow
-                              key={entry.step.itemId}
+                              key={`${entry.step.itemId}:${entry.step.recipeId}`}
                               step={entry.step}
                               onChoice={onChoice}
                             />
