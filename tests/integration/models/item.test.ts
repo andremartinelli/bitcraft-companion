@@ -7,11 +7,12 @@ import { createSessionToken, SESSION_COOKIE } from '@/services/auth/session_toke
 import {
   consumingRecipes,
   findActiveItem,
+  mapSources,
   producingRecipes,
   searchBuildings,
   searchItems,
 } from '@/models/item'
-import { importTables } from '../../helpers/game_data'
+import { importTables, withHunting } from '../../helpers/game_data'
 
 const itemByGameId = (gameId: number) =>
   db.item.findUniqueOrThrow({ where: { kind_gameId: { kind: 'item', gameId } } })
@@ -39,6 +40,32 @@ describe('items', () => {
     expect(consumers).toHaveLength(3)
     expect(consumers).toContain('Craft Simple Plank')
     expect(consumers).toContain('Starter House')
+  })
+
+  test("where an item is on BitJita's map: the resources and creatures that give it", async () => {
+    await importTables(withHunting())
+    const cargo = (gameId: number) =>
+      db.item.findUniqueOrThrow({ where: { kind_gameId: { kind: 'cargo', gameId } } })
+
+    // Resource 70 gives the trunk directly; resource 71 the log inside a random output
+    expect(await mapSources((await cargo(1010)).id)).toEqual({ resources: [70], enemies: [] })
+    expect(await mapSources((await itemByGameId(1010)).id)).toEqual({
+      resources: [71],
+      enemies: [],
+    })
+    // A creature is its enemy type
+    expect(await mapSources((await cargo(4)).id)).toEqual({ resources: [], enemies: [7] })
+    // Made by a recipe only: nothing on the map
+    expect(await mapSources((await itemByGameId(1030)).id)).toEqual({ resources: [], enemies: [] })
+
+    // A gathering that left the game, or one imported before the resource id was kept, marks nothing
+    await db.extractionRecipe.updateMany({ where: { resourceId: 70 }, data: { resourceId: null } })
+    await db.extractionRecipe.updateMany({
+      where: { resourceId: 71 },
+      data: { removedAt: new Date() },
+    })
+    expect(await mapSources((await cargo(1010)).id)).toEqual({ resources: [], enemies: [] })
+    expect(await mapSources((await itemByGameId(1010)).id)).toEqual({ resources: [], enemies: [] })
   })
 
   test('an item that left the game has no page', async () => {

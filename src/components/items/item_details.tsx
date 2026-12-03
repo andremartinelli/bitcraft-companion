@@ -27,6 +27,8 @@ interface ItemDetailsProps {
   stock: { total: number; places: ItemPlace[] } | null
   /** An equipment piece with a rarity roll: "Calcular raridade" */
   rarity?: boolean
+  /** BitJita's map with what gives the item and the character ("Onde encontrar"); null when no gathering gives it */
+  mapUrl?: string | null
 }
 
 function Section({ title, empty, rows }: { title: string; empty: string; rows: RecipeTableRow[] }) {
@@ -47,6 +49,7 @@ export function ItemDetails({
   consumers,
   stock,
   rarity: rolls,
+  mapUrl,
 }: ItemDetailsProps) {
   const rarity = rarityLabel(item.rarity)
   return (
@@ -62,6 +65,13 @@ export function ItemDetails({
             {rolls && (
               <Button asChild size="sm" variant="outline">
                 <NextLink href={`/rarity?item=${item.id}`}>Calcular raridade</NextLink>
+              </Button>
+            )}
+            {mapUrl && (
+              <Button asChild size="sm" variant="outline">
+                <a href={mapUrl} target="_blank" rel="noopener noreferrer">
+                  Onde encontrar
+                </a>
               </Button>
             )}
           </HStack>
