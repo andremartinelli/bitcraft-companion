@@ -32,3 +32,5 @@ export function rungView(panel: Pick<CalculatorPanel, 'rounds'>, rungs: RungInpu
     }),
   }
 }
+
+export type RungView = ReturnType<typeof rungView>
