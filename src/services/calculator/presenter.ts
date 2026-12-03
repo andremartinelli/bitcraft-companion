@@ -7,13 +7,12 @@ import {
   producersOf,
   type CalculatorState,
   type NodeReason,
-  FERTILIZER_PER_PLANTING,
-  SEEDS_PER_PLANTING,
   type PlanFarm,
   type PlanNode,
   type PlanResult,
   type PlanStep,
 } from '@/services/calculator/production_planner'
+import { FERTILIZER_PER_PLANTING, SEEDS_PER_PLANTING } from '@/services/calculator/seed_farm'
 import { PLANT_VERB, PLANTING_PLACE, whereOf } from '@/services/calculator/steps_view'
 import { ANY_PROFESSION, type ItemHolder } from '@/services/inventory/professions'
 
@@ -438,11 +437,23 @@ export function present(
           : `1º plantio: as ${n(farm.owned)} que vocês têm`
     const own = farm.cycles * farm.growMinutes
     const chain = chainWait(farm)
+    // The wait limit can leave no planting: all of them by the Upgrade
+    if (!farm.plantings) {
+      return [
+        `Limite de espera da conta: ${farm.start ? n(farm.start.quantity) : 'todas'} pelo Upgrade (nas Etapas), sem plantio`,
+        ...(chain > 0 ? [`Espera dos tiers de baixo: ≈ ${duration(chain)}`] : []),
+      ]
+    }
     return [
       'Multiplique na fazenda: plante e replante',
       first,
       `Cada plantio: ${SEEDS_PER_PLANTING} sementes + ${FERTILIZER_PER_PLANTING} ${fertilizer} + 1 Water Bucket (o balde volta) → ≈ ${n(SEEDS_PER_PLANTING * seed.multiplier)}; ${PLANTING_PLACE}`,
       `${n(farm.plantings)} ${farm.plantings === 1 ? 'plantio' : 'plantios'} em ${n(farm.cycles)} ${farm.cycles === 1 ? 'ciclo' : 'ciclos'} de ${duration(farm.growMinutes)} ≈ ${duration(own)} de espera${chain > own ? `; com os tiers de baixo, ≈ ${duration(chain)}` : ''}`,
+      ...(farm.limited
+        ? [
+            'Limite de espera da conta: começa com mais sementes pelo Upgrade (menos ciclos, mais berries)',
+          ]
+        : []),
       ...(farm.fertilizerId !== null && farm.plantings
         ? [
             `O fertilizante (${n(farm.plantings * FERTILIZER_PER_PLANTING)} ${fertilizer}) está nas Etapas`,

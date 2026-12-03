@@ -103,6 +103,8 @@ model User {
   otherSteps      OtherStepsMode      @default(show) @map("other_steps")
   /// Seeds an ingredient takes: "Outras fontes" (farm) or made by the Upgrade
   ingredientSeeds IngredientSeedsMode @default(farm) @map("ingredient_seeds")
+  /// The longest the seed farms may wait, in hours, the tiers below included; null: no limit
+  farmWaitHours   Int?                @map("farm_wait_hours")
   createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 

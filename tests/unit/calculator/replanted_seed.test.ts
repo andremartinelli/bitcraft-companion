@@ -359,6 +359,20 @@ describe('seeds an ingredient takes, multiplied on the farm (farmSeeds)', () => 
     ])
   })
 
+  test("the account's wait limit cuts cycles where it costs the fewest berries", () => {
+    // No limit: 2 cycles of 30 min for T2, 4 of 5 min below: 80 min
+    const result = plan(graph, catalyst(S_CATALYST), { farmSeeds: true, farmWaitMinutes: 60 })
+    const wait = (seedId: number) =>
+      farmOf(result, seedId).cycles * farmOf(result, seedId).growMinutes
+    expect(wait(S_SEED) + wait(B_SEED)).toBeLessThanOrEqual(60)
+    expect(result.farms.some((f) => f.limited)).toBe(true)
+    const none = plan(graph, catalyst(S_CATALYST), { farmSeeds: true, farmWaitMinutes: 600 })
+    expect(none.farms.map((f) => [f.cycles, f.limited])).toEqual([
+      [2, false],
+      [4, false],
+    ])
+  })
+
   test('a recipe chosen for the seeds is followed', () => {
     const chosen = plan(graph, catalyst(CATALYST, { choices: { [B_SEED]: 78 } }), farmed)
     expect(chosen.steps.map((s) => s.recipeId)).toContain(78)

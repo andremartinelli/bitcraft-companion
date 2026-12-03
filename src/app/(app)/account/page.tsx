@@ -9,7 +9,7 @@ import { PageHeader } from '@/components/layout/page_header'
 import { requireUser } from '@/lib/session'
 import { listGroups, listInvites, MAX_GROUP_PEOPLE } from '@/models/group'
 import { authorName } from '@/models/plan'
-import { ingredientSeedsOf } from '@/models/user'
+import { seedSettingsOf } from '@/models/user'
 import { professionChoices, professionIdsOf, stepsSettingOf } from '@/models/user_profession'
 
 export const metadata: Metadata = { title: 'Conta' }
@@ -20,13 +20,13 @@ export const metadata: Metadata = { title: 'Conta' }
  */
 export default async function AccountPage() {
   const user = await requireUser()
-  const [groups, invites, professions, mine, stepsSetting, ingredientSeeds] = await Promise.all([
+  const [groups, invites, professions, mine, stepsSetting, seedSettings] = await Promise.all([
     listGroups(user.id),
     listInvites(user.id),
     professionChoices(),
     professionIdsOf(user.id),
     stepsSettingOf(user.id),
-    ingredientSeedsOf(user.id),
+    seedSettingsOf(user.id),
   ])
 
   return (
@@ -39,7 +39,10 @@ export default async function AccountPage() {
         professions={professions.map((p) => ({ ...p, mine: mine.includes(p.id) }))}
         otherSteps={stepsSetting.otherSteps}
       />
-      <IngredientSeeds value={ingredientSeeds} />
+      <IngredientSeeds
+        value={seedSettings.ingredientSeeds}
+        waitHours={seedSettings.farmWaitHours}
+      />
       {invites.length > 0 && (
         <GroupInvites
           invites={invites.map((invite) => ({
