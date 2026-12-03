@@ -25,6 +25,8 @@ interface ItemDetailsProps {
   consumers: RecipeTableRow[]
   /** How many the group has and where, once there is a sync */
   stock: { total: number; places: ItemPlace[] } | null
+  /** An equipment piece with a rarity roll: "Calcular raridade" */
+  rarity?: boolean
 }
 
 function Section({ title, empty, rows }: { title: string; empty: string; rows: RecipeTableRow[] }) {
@@ -39,7 +41,13 @@ function Section({ title, empty, rows }: { title: string; empty: string; rows: R
 }
 
 /** The item page: what it is, how to get it and where it is used */
-export function ItemDetails({ item, producers, consumers, stock }: ItemDetailsProps) {
+export function ItemDetails({
+  item,
+  producers,
+  consumers,
+  stock,
+  rarity: rolls,
+}: ItemDetailsProps) {
   const rarity = rarityLabel(item.rarity)
   return (
     <>
@@ -47,9 +55,16 @@ export function ItemDetails({ item, producers, consumers, stock }: ItemDetailsPr
         title={item.name}
         icon={<ItemIcon assetName={item.iconAssetName} size="12" />}
         actions={
-          <Button asChild size="sm">
-            <NextLink href={`/calculator?t=${item.id}x1`}>Calcular custo</NextLink>
-          </Button>
+          <HStack gap="2">
+            <Button asChild size="sm">
+              <NextLink href={`/calculator?t=${item.id}x1`}>Calcular custo</NextLink>
+            </Button>
+            {rolls && (
+              <Button asChild size="sm" variant="outline">
+                <NextLink href={`/rarity?item=${item.id}`}>Calcular raridade</NextLink>
+              </Button>
+            )}
+          </HStack>
         }
       />
       <HStack gap="2" mt="-4" mb="3" wrap="wrap">

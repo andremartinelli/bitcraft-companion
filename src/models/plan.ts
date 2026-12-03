@@ -196,11 +196,14 @@ export function insertPlan({
   notes = null,
   state,
   userId,
+  rarityGoal,
 }: {
   name: string
   notes?: string | null
   state: CalculatorState
   userId: number | null
+  /** The rarity calculator's goal (models/plan_rarity_goal), saved with the plan */
+  rarityGoal?: Omit<Prisma.PlanRarityGoalUncheckedCreateInput, 'planId'>
 }) {
   return db.$transaction(async (tx) => {
     const plan = await tx.plan.create({
@@ -216,6 +219,7 @@ export function insertPlan({
       plan.id,
       userId === null ? state : await withRecipeChoices(state, userId, tx)
     )
+    if (rarityGoal) await tx.planRarityGoal.create({ data: { ...rarityGoal, planId: plan.id } })
     if (userId !== null) {
       // Locked, like in sharePlanWithGroup
       const groups = await tx.$queryRaw<{ group_id: number }[]>`
@@ -240,19 +244,28 @@ export function savePlanState(
   userId: number | null,
   notes?: string
 ) {
-  return db.$transaction(async (tx) => {
-    // First, so a plan deleted meanwhile fails before anything else
-    await tx.plan.update({
-      where: { id },
-      data: {
-        ...(notes !== undefined && { notes }),
-        updatedById: userId,
-        // Also when only the rows below changed
-        updatedAt: new Date(),
-      },
-    })
-    await writeState(tx, id, state)
+  return db.$transaction((tx) => writePlanState(tx, id, state, userId, notes))
+}
+
+/** savePlanState inside a transaction the caller opened */
+export async function writePlanState(
+  tx: Tx,
+  id: number,
+  state: CalculatorState,
+  userId: number | null,
+  notes?: string
+) {
+  // First, so a plan deleted meanwhile fails before anything else
+  await tx.plan.update({
+    where: { id },
+    data: {
+      ...(notes !== undefined && { notes }),
+      updatedById: userId,
+      // Also when only the rows below changed
+      updatedAt: new Date(),
+    },
   })
+  await writeState(tx, id, state)
 }
 
 /** Throws P2025 when the plan is gone */

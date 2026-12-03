@@ -110,6 +110,18 @@ const rarityRank = (rarity: string | null) => {
   return rank === -1 ? RARITY_ORDER.length : rank
 }
 
+/** "Set de couro T3", "Set de minério Plated T3": the name of a set or tools plan */
+export function quickPlanName(
+  key: Exclude<QuickPlanKey, 'homestead'>,
+  tier: number,
+  style: MetalStyle
+) {
+  const template = TEMPLATES.find((t) => t.key === key)!
+  return key === 'metal'
+    ? `${template.planName} ${style} T${tier}`
+    : `${template.planName} T${tier}`
+}
+
 const ARMOR_TAGS = ['Leather Clothing', 'Cloth Clothing', 'Metal Armor']
 
 export const TEMPLATES: Template[] = [
@@ -221,11 +233,7 @@ export default class QuickPlans {
       const step = (await this.#settlementSteps()).find((s) => s.tier === tier)!
       name = step.planName
       notes = step.notes
-    } else {
-      const template = TEMPLATES.find((t) => t.key === key)!
-      name =
-        key === 'metal' ? `${template.planName} ${style} T${tier}` : `${template.planName} T${tier}`
-    }
+    } else name = quickPlanName(key, tier, style)
 
     return insertPlan({
       name,
