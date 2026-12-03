@@ -41,6 +41,8 @@ Checked on 2026-12-02 in the BitCraft_GameData tables (`crafting_recipe_desc`, `
 3. **Where:** a new tab plus a "Criar plano" button that creates a normal plan (option A below).
 4. **Two strategies side by side**, each with its raw materials, and the player picks (below).
 5. **The plan gets only batch 1.** A "Mais um lote" button adds the next batch to the same plan.
+6. **Batches are chance steps:** batch 1 reaches 50%, then 75%, 90%, 95% and 99%, up to the chosen chance (not a count the player types).
+7. **The scrap the player already has counts,** and the number is frozen in the plan when it is created.
 
 ## Approaches considered (placement)
 
@@ -120,12 +122,12 @@ How to do it: 1. Fabrique ... 2. Guarde 1 ..., desmanche ... 3. Recraft ...
 (The numbers in the sketch are only illustrative.)
 
 - **Inputs:** item (search like the calculator's `ItemPicker`), target rarity (only rarities the item's tier allows, above Common), chance (50 / 75 / 90 / 95 / 99%, default 90%).
-- **Batches are chance steps:** batch 1 reaches 50%, then 75%, 90%, 95% and 99%, up to the chosen chance. *Proposal by Claude, open question 1.*
+- **Batches are chance steps** (decision 6): batch 1 reaches 50%, then 75%, 90%, 95% and 99%, up to the chosen chance.
 - **Each batch shows** crafts per tier, Recrafts per tier with their scrap and solvents, Scraps, and the cumulative chance.
 - **Raw materials** for each strategy come from the existing calculator (`calculate`) fed with the strategy's targets (see "Plan").
 - **A short how-to** in Portuguese describes the strategy's rules for the chosen item.
 - **Too unlikely:** when a strategy needs more than a set number of crafts (Mythic step by step, for example), the column says so instead of a number.
-- **Scrap the player already has** (inventory, `stockTotals`) counts first in the simulation. *Proposal by Claude, not yet confirmed.* The page runs the usual inventory sync (`SyncControls`, `inventoryFreshness`) and shows `NoCharacterNotice` without a character.
+- **Scrap the player already has counts first** (decision 7): the scrap of each tier of the ladder, read with `stockTotals` over the account's inventory scope outside a plan (`inventoryScope(userId)`: the character and its counted claims). The page says how much it used ("considerando 120 Sturdy Armor Scrap que você tem"), runs the usual inventory sync (`SyncControls`, `inventoryFreshness`) and shows `NoCharacterNotice` without a character (then the starting scrap is 0).
 
 ## Simulation
 
@@ -151,7 +153,7 @@ How to do it: 1. Fabrique ... 2. Guarde 1 ..., desmanche ... 3. Recraft ...
 - **Plan notes** get the how-to and the goal ("Raridade: Rare Sturdy Woven Shorts, só no tier final, lote 1 de 3").
 - **Batches continue the same run.** The kept piece and the scrap left from one batch carry into the next (the owner's model: "se não veio, faço mais"). A batch's increments are the cumulative quantities of its chance step minus those of the step before, from one simulation of a continuing run.
 - **No double counting of leftovers.** The simulation already counts the pieces and scrap a batch leaves behind, so the plan sets "já tenho" to 0 for the ladder's pieces (the existing `owned` override, which wins over the inventory). Solvents keep the normal inventory netting. *Claude's call.*
-- **"Mais um lote"** adds the next batch's increments to the same plan (the `QuickPlans.add` pattern: `findPlanFor`, sum by item, `validateState`, `savePlanState`). The plan must remember its rarity goal (item, rarity, strategy, chance, batches added). Proposal: a `plan_rarity_goals` table (one row per plan, one migration). The plan page shows the goal and the button.
+- **"Mais um lote"** adds the next batch's increments to the same plan (the `QuickPlans.add` pattern: `findPlanFor`, sum by item, `validateState`, `savePlanState`). The plan must remember its rarity goal (item, rarity, strategy, chance, the starting scrap per tier frozen at creation, and batches added), so every batch comes from the same simulation even after the inventory changes. Proposal: a `plan_rarity_goals` table (one row per plan, one migration). The plan page shows the goal and the button. *Claude's call.*
 - Plan limits apply: 30 targets, quantity 1 to 100,000.
 
 ## Conventions
@@ -173,4 +175,4 @@ Resource folder `src/app/(app)/rarity/` with `actions.ts` (`createRarityPlan`, `
 
 ## Open questions
 
-1. **Batch size:** chance steps (50 → 75 → 90...), or a count the player types (for example "20 peças do item final")?
+None. Both were answered by the owner on 2026-12-03 (decisions 6 and 7).
