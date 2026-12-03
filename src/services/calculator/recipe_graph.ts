@@ -128,8 +128,8 @@ export class RecipeGraph {
 
   /**
    * A seed a farm multiplies: the replanted seed of a planting (see
-   * replantedSeed). `gain`: the seeds one planting adds (≈ 0.6 for an
-   * Infused Wispweave Plant that takes 1 and gives back ≈ 1.6).
+   * replantedSeed). `multiplier`: the seeds a planting gives back for each
+   * one planted (≈ 1.6 for Wispweave and Embergrain, ≈ 1.8 for Starbulb).
    */
   farmSeed(seedId: number): FarmSeed | null {
     if (!this.farmSeeds) {
@@ -145,7 +145,7 @@ export class RecipeGraph {
             plantId,
             recipeId: grows.recipeId,
             perPlant: seed.perPlant,
-            gain: seed.perPlant * grows.yield - planted.quantity,
+            multiplier: (seed.perPlant * grows.yield) / planted.quantity,
           })
         }
       }
@@ -159,7 +159,7 @@ export interface FarmSeed {
   /** The planting */
   recipeId: number
   perPlant: number
-  gain: number
+  multiplier: number
 }
 
 /** What the graph is built from: the rows of the game data tables */

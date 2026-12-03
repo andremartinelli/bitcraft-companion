@@ -7,6 +7,9 @@ import {
   producersOf,
   type CalculatorState,
   type NodeReason,
+  FERTILIZER_PER_PLANTING,
+  SEEDS_PER_PLANTING,
+  type PlanFarm,
   type PlanNode,
   type PlanResult,
   type PlanStep,
@@ -238,6 +241,19 @@ export function present(
       })
     }
   })
+  // A farm's fertilizer and wild seeds become its seeds; the first Upgrade is a step
+  for (const farm of result.farms) {
+    for (const child of farm.children) {
+      if (child.itemId === farm.seedId) continue
+      addUse(child.itemId, {
+        key: `farm:${farm.seedId}`,
+        need: child.needed,
+        round: null,
+        approximate: true,
+        into: { item: item(farm.seedId), makes: farm.needed },
+      })
+    }
+  }
   for (const t of state.targets) {
     addUse(t.itemId, {
       key: 'target',
@@ -385,29 +401,53 @@ export function present(
     ]
   }
 
+  /** "5 min", "1 h", "9 h 20 min" */
+  const duration = (minutes: number) => {
+    const h = Math.floor(minutes / 60)
+    const m = Math.round(minutes % 60)
+    return [h ? `${h} h` : null, m ? `${m} min` : null].filter(Boolean).join(' ') || '0 min'
+  }
+  const farmOf = (seedId: number) => result.farms.find((f) => f.seedId === seedId)
+  /** The wait of a farm and of the farms below whose seeds its first Upgrade takes */
+  const chainWait = (farm: PlanFarm): number => {
+    const own = farm.cycles * farm.growMinutes
+    const upgrade = farm.start?.kind === 'upgrade' ? graph.recipes.get(farm.start.recipeId) : null
+    const below = (upgrade?.inputs ?? []).flatMap((i) => {
+      const lower = farmOf(i.itemId)
+      return lower && lower !== farm ? [chainWait(lower)] : []
+    })
+    return own + Math.max(0, ...below)
+  }
+
   /**
-   * A seed multiplied on the farm, out of the plan (decided 2026-12-03): how,
-   * and how many plantings make what is missing, each adding `gain` seeds
+   * A seed multiplied on the farm (decided 2026-12-03): the first planting,
+   * what a planting takes and gives, how many plantings and the wait. The
+   * first Upgrade and the fertilizer are in the Steps.
    */
-  const farmLines = (seedId: number, missing: number, approximate: boolean) => {
-    const farm = graph.farmSeed(seedId)
-    if (!farm) return null
-    const others = (graph.recipes.get(farm.recipeId)?.inputs ?? []).filter(
-      (i) => i.itemId !== seedId
-    )
-    const each = others.length
-      ? ` (cada um: ${others.map((i) => `${numberFormat.format(i.quantity)} ${item(i.itemId).name}`).join(' + ')})`
-      : ''
-    const [back, ...start] = seedLines(seedId, farm.plantId, farm.perPlant)
+  const farmLines = (seedId: number) => {
+    const farm = farmOf(seedId)
+    const seed = graph.farmSeed(seedId)
+    if (!farm || !seed) return null
+    const n = (value: number) => numberFormat.format(value)
+    const fertilizer = farm.fertilizerId === null ? 'fertilizante' : item(farm.fertilizerId).name
+    const first =
+      farm.start?.kind === 'upgrade'
+        ? `1º plantio: ${n(farm.start.quantity)} pelo Upgrade (nas Etapas)${farm.owned > EPSILON ? ` + ${n(farm.owned)} que vocês têm` : ''}`
+        : farm.start?.kind === 'wild'
+          ? `1º plantio: ${n(farm.start.quantity)} ${item(farm.start.itemId).name}`
+          : `1º plantio: as ${n(farm.owned)} que vocês têm`
+    const own = farm.cycles * farm.growMinutes
+    const chain = chainWait(farm)
     return [
-      'Multiplique na fazenda, fora do plano: plante e replante',
-      back,
-      ...(missing > EPSILON && farm.gain > 0
+      'Multiplique na fazenda: plante e replante',
+      first,
+      `Cada plantio: ${SEEDS_PER_PLANTING} sementes + ${FERTILIZER_PER_PLANTING} ${fertilizer} + 1 Water Bucket (o balde volta) → ≈ ${n(SEEDS_PER_PLANTING * seed.multiplier)}; ${PLANTING_PLACE}`,
+      `${n(farm.plantings)} ${farm.plantings === 1 ? 'plantio' : 'plantios'} em ${n(farm.cycles)} ${farm.cycles === 1 ? 'ciclo' : 'ciclos'} de ${duration(farm.growMinutes)} ≈ ${duration(own)} de espera${chain > own ? `; com os tiers de baixo, ≈ ${duration(chain)}` : ''}`,
+      ...(farm.fertilizerId !== null && farm.plantings
         ? [
-            `${amountOf(missing, approximate)} sementes ≈ ${numberFormat.format(wholeCrafts(missing / farm.gain))} plantios${each}`,
+            `O fertilizante (${n(farm.plantings * FERTILIZER_PER_PLANTING)} ${fertilizer}) está nas Etapas`,
           ]
         : []),
-      ...start,
     ]
   }
 
@@ -422,7 +462,7 @@ export function present(
     const cost = offer ? purchases * offer.price : 0
     // Hex Coin is money, next to its total, even though a gathering gives some
     const otherSource = !graph.gatherers.has(material.itemId) || material.itemId === graph.hexCoinId
-    const farmTip = farmLines(material.itemId, material.missing, material.approximate)
+    const farmTip = farmLines(material.itemId)
     return {
       ...material,
       item: item(material.itemId),

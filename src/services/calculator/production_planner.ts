@@ -26,17 +26,61 @@ export type NodeReason =
   | 'depth'
   /** A seed the harvest gives back: planted, never made nor gathered (RecipeGraph.replantedSeed) */
   | 'replanted'
-  /** A seed an ingredient takes, multiplied on the farm out of the plan (PlanOptions.farmSeeds) */
+  /** A seed an ingredient takes, multiplied on the farm (PlanOptions.farmSeeds, PlanResult.farms) */
   | 'farmed'
 
 /** How the account looking wants the plan made */
 export interface PlanOptions {
   /**
-   * The seeds an ingredient takes (10 for a Chemical Catalyst) are a raw
-   * material, multiplied on the farm, instead of made by the Upgrade down to
-   * T1 (users.ingredient_seeds, decided 2026-12-03)
+   * The seeds an ingredient takes (10 for a Chemical Catalyst, 5 for an
+   * Upgrade) are multiplied on the farm, the way that takes the fewest
+   * berries, instead of made by the Upgrade down to T1 (users.ingredient_seeds,
+   * decided 2026-12-03)
    */
   farmSeeds?: boolean
+}
+
+/**
+ * A planting in the game (lavendell.town farming guide, checked 2026-12-03):
+ * 5 seeds on Fertile Ground, 3 fertilizer of the tier and 1 Water Bucket
+ * (the bucket comes back). The Grow recipes of the game data (1 seed + 1
+ * fertilizer + 1 bucket) are developer-only.
+ */
+export const SEEDS_PER_PLANTING = 5
+export const FERTILIZER_PER_PLANTING = 3
+
+/**
+ * Minutes a crop takes to grow once watered, by tier: T1 5 min, T2 30 min,
+ * T3 1 h, T4 to T10 2 h (lavendell.town farming guide; T1 to T3 match what
+ * the owner timed in the game, 2026-12-03)
+ */
+export const growMinutes = (tier: number) => [5, 30, 60][tier - 1] ?? 120
+
+/**
+ * Seeds multiplied on the farm, for the whole plan (decided 2026-12-03): the
+ * first planting, then plant and replant until there are enough. Each seed
+ * by the Upgrade costs 2 fertilizer and 5 seeds of the tier below, against
+ * ~2 berries a seed on the farm, so the fewest berries start from one
+ * planting (5 seeds): the ones they have, else the Upgrade, else (T1) wild
+ * seeds. The waits don't count: the crops grow while they do other things.
+ */
+export interface PlanFarm {
+  seedId: number
+  /** Seeds the plan takes, and how many of them they have */
+  needed: number
+  owned: number
+  /** The first planting: seeds made by the Upgrade, or a planting of wild seeds (T1); none when they have 5 */
+  start:
+    | { kind: 'upgrade'; recipeId: number; quantity: number }
+    | { kind: 'wild'; itemId: number; quantity: number }
+    | null
+  /** Plantings of 5, the wild one included, over `cycles` waits of `growMinutes` */
+  plantings: number
+  cycles: number
+  growMinutes: number
+  fertilizerId: number | null
+  /** The Upgrade step, the wild seeds and the fertilizer of every planting */
+  children: PlanNode[]
 }
 
 export interface PlanNode {
@@ -110,6 +154,8 @@ export interface PlanResult {
   materials: PlanMaterial[]
   /** The crafts in the order they can be done */
   steps: PlanStep[]
+  /** Seeds multiplied on the farm, higher tiers first */
+  farms: PlanFarm[]
   effortBySkill: { skill: string; actions: number }[]
   warnings: string[]
 }
@@ -216,6 +262,8 @@ export function plan(
   /** itemId -> its steps: one done step, or one per recipe that makes it */
   const steps = new Map<number, StepTotal[]>()
   const effort = new Map<string, number>()
+  /** Seeds multiplied on the farm: their farms come after the trees, with the plan's total */
+  const farmed = new Set<number>()
   const nameOf = (itemId: number) => graph.items.get(itemId)?.name ?? `#${itemId}`
 
   const materialOf = (itemId: number) => {
@@ -292,7 +340,8 @@ export function plan(
     // Whole crafts for a fixed output; random outputs count in expected values
     step.readyCrafts += Number.isInteger(node.crafts) ? Math.floor(ready + EPSILON) : ready
     for (const child of node.children) {
-      const crafted = child.recipeId !== null
+      // A farmed seed comes after its farm's first Upgrade, a step of its own
+      const crafted = child.recipeId !== null || child.reason === 'farmed'
       if (crafted) step.needs.add(child.itemId)
       if (child.missing <= EPSILON) continue
       const waiting = step.waiting.get(child.itemId) ?? { missing: 0, crafted }
@@ -384,16 +433,17 @@ export function plan(
       node.reason = missing <= EPSILON ? 'owned' : 'replanted'
       return node
     }
-    // A seed an ingredient takes: multiplied on the farm (unless a recipe was chosen for
-    // it). A seed the Upgrade takes is still made: the target is the seeds themselves
+    // A seed an ingredient takes: multiplied on the farm, one farm for the whole plan
+    // (unless a recipe was chosen for it). Seeds that are the target are made
     if (
       options.farmSeeds &&
       parentId !== null &&
       state.choices[itemId] === undefined &&
-      graph.farmSeed(itemId) &&
-      !graph.farmSeed(parentId)
+      graph.farmSeed(itemId)
     ) {
-      return leaf(missing <= EPSILON ? 'owned' : 'farmed')
+      if (missing <= EPSILON) return leaf('owned')
+      farmed.add(itemId)
+      return leaf('farmed')
     }
     if (missing <= EPSILON) {
       node.reason = 'owned'
@@ -515,9 +565,110 @@ export function plan(
     })
   }
 
+  /** A step for part of an item, by a recipe: the first seeds of a farm, by the Upgrade */
+  const madeBy = (itemId: number, quantity: number, producer: Producer, path: Set<number>) => {
+    const recipe = graph.recipes.get(producer.recipeId)!
+    const crafts = Math.ceil(quantity / producer.yield - EPSILON)
+    const node: PlanNode = {
+      itemId,
+      needed: quantity,
+      fromOwned: 0,
+      missing: quantity,
+      recipeId: recipe.id,
+      alternatives: [],
+      choice: null,
+      crafts,
+      approximate: true,
+      reason: null,
+      children: [],
+    }
+    const skill = recipe.skillName ?? '—'
+    effort.set(skill, (effort.get(skill) ?? 0) + recipe.actionsRequired * crafts)
+    const childPath = new Set(path).add(itemId)
+    node.children = recipe.inputs.map((input) =>
+      expand(input.itemId, input.quantity * crafts, childPath, true, itemId)
+    )
+    addStep(node)
+    return node
+  }
+
+  const growFarm = (seedId: number): PlanFarm | null => {
+    const seed = graph.farmSeed(seedId)!
+    const material = materials.get(seedId)!
+    if (material.missing <= EPSILON) return null
+    const planting = graph.recipes.get(seed.recipeId)!
+    const tagOf = (itemId: number) => graph.items.get(itemId)?.tag ?? null
+    const fertilizerId =
+      planting.inputs.find((i) => tagOf(i.itemId) === 'Fertilizer')?.itemId ?? null
+    const takes = (other: number) => (r: GraphRecipe) => r.inputs.some((i) => i.itemId === other)
+    const path = new Set([seedId])
+    const children: PlanNode[] = []
+    let start: PlanFarm['start'] = null
+    let seeds = material.owned
+    let plantings = 0
+    let cycles = 0
+    if (seeds < SEEDS_PER_PLANTING - EPSILON) {
+      const upgrade = defaultProducer(graph, seedId, takes(seed.plantId))
+      const wild = upgrade ? undefined : defaultProducer(graph, seed.plantId, takes(seedId))
+      const wildId = wild
+        ? graph.recipes
+            .get(wild.recipeId)!
+            .inputs.find((i) => !['Fertilizer', 'Water'].includes(tagOf(i.itemId) ?? ''))?.itemId
+        : undefined
+      if (upgrade) {
+        const quantity = Math.min(material.missing, SEEDS_PER_PLANTING - seeds)
+        children.push(madeBy(seedId, quantity, upgrade, path))
+        start = { kind: 'upgrade', recipeId: upgrade.recipeId, quantity }
+        seeds += quantity
+      } else if (wildId !== undefined) {
+        children.push(expand(wildId, SEEDS_PER_PLANTING, path, true, seedId))
+        start = { kind: 'wild', itemId: wildId, quantity: SEEDS_PER_PLANTING }
+        seeds += SEEDS_PER_PLANTING * seed.multiplier
+        plantings = 1
+        cycles = 1
+      }
+    }
+    // Plant every full batch of 5 and replant the harvest
+    while (seeds < material.needed - EPSILON) {
+      const batches = Math.floor(seeds / SEEDS_PER_PLANTING + EPSILON)
+      if (!batches) break
+      seeds += batches * SEEDS_PER_PLANTING * (seed.multiplier - 1)
+      plantings += batches
+      cycles++
+    }
+    if (fertilizerId !== null && plantings) {
+      children.push(expand(fertilizerId, plantings * FERTILIZER_PER_PLANTING, path, true, seedId))
+    }
+    return {
+      seedId,
+      needed: material.needed,
+      owned: material.owned,
+      start,
+      plantings,
+      cycles,
+      growMinutes: growMinutes(graph.items.get(seedId)?.tier ?? 1),
+      fertilizerId,
+      children,
+    }
+  }
+
+  // Higher tiers first: their Upgrade takes the seeds below, which then farm with that too
+  const farms: PlanFarm[] = []
+  const grown = new Set<number>()
+  for (;;) {
+    const next = [...farmed]
+      .filter((id) => !grown.has(id))
+      .sort((a, b) => (graph.items.get(b)?.tier ?? 0) - (graph.items.get(a)?.tier ?? 0))[0]
+    if (next === undefined) break
+    grown.add(next)
+    const farm = growFarm(next)
+    if (farm) farms.push(farm)
+  }
+
   return {
     trees,
     builds,
+    farms,
     rawMaterials: [...raw.entries()]
       .map(([itemId, total]) => ({ itemId, ...total }))
       .sort((a, b) => b.quantity - a.quantity || nameOf(a.itemId).localeCompare(nameOf(b.itemId))),

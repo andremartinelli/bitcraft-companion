@@ -8,14 +8,14 @@ import type { INGREDIENT_SEEDS_MODES } from '@/validators/user'
 type Mode = (typeof INGREDIENT_SEEDS_MODES)[number]
 
 const LABELS: Record<Mode, string> = {
-  farm: 'Multiplicar na fazenda (fora do plano)',
-  upgrade: 'Fazer pelo Upgrade (no plano)',
+  farm: 'Mais eficiente: multiplicar na fazenda',
+  upgrade: 'Fazer todas pelo Upgrade',
 }
 
 /**
  * "Sementes do Chemical Catalyst" (decided 2026-12-03): the seeds an
- * ingredient takes go to "Outras fontes", multiplied on the farm, or the plan
- * makes them by the Upgrade down to T1. Saved on change.
+ * ingredient takes are multiplied on the farm, the way that takes the fewest
+ * berries, or the plan makes them all by the Upgrade down to T1. Saved on change.
  */
 export function IngredientSeeds({ value }: { value: Mode }) {
   const [, startTransition] = useTransition()
@@ -26,9 +26,11 @@ export function IngredientSeeds({ value }: { value: Mode }) {
         Sementes do Chemical Catalyst
       </Heading>
       <Text textStyle="sm" color="fg.muted">
-        O Chemical Catalyst leva 10 sementes do seu tier. Na fazenda, elas ficam em &quot;Outras
-        fontes&quot;: faça poucas pelo Upgrade e plante e replante (cada planta devolve mais
-        sementes do que levou). Pelo Upgrade, o plano faz todas elas, descendo até o T1.
+        O Chemical Catalyst leva 10 sementes do seu tier. O mais eficiente é fazer só um plantio
+        (5 sementes) pelo Upgrade e multiplicar na fazenda: cada plantio de 5 devolve ≈ 8, e
+        cada semente pelo Upgrade custa 2 fertilizantes e 5 sementes do tier de baixo. As
+        sementes ficam em &quot;Outras fontes&quot;, com os plantios e a espera; o 1º Upgrade e o
+        fertilizante entram nas Etapas. Pelo Upgrade, o plano faz todas elas.
       </Text>
       <HStack as="label" gap="2" textStyle="sm">
         <Text as="span" color="fg.muted">
