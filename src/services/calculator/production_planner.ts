@@ -251,6 +251,8 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     // Made here: it replaces a done step of the same item (what they have is used elsewhere)
     const current = steps.get(node.itemId)
     const step = current && !current.done ? current : newStep(node.itemId, node.recipeId!, false)
+    // What the stock already covered there still counts in what the plan takes
+    if (current?.done) step.needed += current.needed
     step.quantity += node.missing
     step.needed += node.needed
     step.crafts += node.crafts
