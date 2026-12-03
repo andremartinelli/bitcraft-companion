@@ -248,6 +248,7 @@ model Item {
   travelerTradeCosts TravelerTradeCost[]
   extractionOutputs  ExtractionRecipeOutput[]
   planItems          PlanItem[]
+  planRarityGoals    PlanRarityGoal[]
   planChoices        PlanChoice[]
   userRecipeChoices  UserRecipeChoice[]
   planOwnedItems     PlanOwnedItem[]
@@ -581,9 +582,39 @@ model Plan {
   shares       PlanShare[]
   groupShares  PlanGroupShare[]
   userSettings PlanUserSetting[]
+  rarityGoal   PlanRarityGoal?
 
   @@index([createdById])
   @@map("plans")
+}
+
+/// The two strategies of the rarity calculator (services/rarity/simulate)
+enum RarityStrategy {
+  final
+  ladder
+}
+
+/// A plan made by the rarity calculator ("Criar plano" on /rarity): what "Mais um lote" simulates
+/// again, so every batch comes from the same run even after the inventory changes
+model PlanRarityGoal {
+  planId        Int            @id @map("plan_id")
+  plan          Plan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  /// Any row of the top tier's piece: the ladder is read from it again
+  itemId        Int            @map("item_id")
+  item          Item           @relation(fields: [itemId], references: [id])
+  /// Index in services/rarity/ladder's RARITIES (2: Rare)
+  rarity        Int
+  strategy      RarityStrategy
+  /// The chosen chance, in percent: the last batch's step
+  chance        Int
+  /// Scrap they had of each tier of the ladder (bottom first), frozen when the plan was created
+  startingScrap Int[]          @map("starting_scrap")
+  /// Batches already in the plan
+  batches       Int            @default(1)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([itemId])
+  @@map("plan_rarity_goals")
 }
 
 /// "Todos do grupo" on the plan: whoever is in the group sees and edits it, including people who join later

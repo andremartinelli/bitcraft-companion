@@ -62,18 +62,18 @@ export const STRATEGY_LABELS: Record<Strategy, string> = {
 /** "Raro"; Common, which rarityLabel leaves out, is "Comum" */
 export const rarityName = (rarity: number) => rarityLabel(RARITIES[rarity]) ?? 'Comum'
 
-/** "Raridade: Sturdy Woven Shorts (Raro), só no tier final, lote 1 de 3." */
+/** "Raridade: Sturdy Woven Shorts (Raro), só no tier final, lote 1 de 3 (até 50%)." */
 export function goalLine(
-  ladder: Ladder,
+  name: string,
   target: number,
   strategy: Strategy,
   batch: number,
-  batches: number
+  batches: number,
+  chance: number
 ) {
-  const top = ladder.tiers.at(-1)!
   return (
-    `Raridade: ${top.name} (${rarityName(target)}), ` +
-    `${STRATEGY_LABELS[strategy].toLowerCase()}, lote ${batch} de ${batches}.`
+    `Raridade: ${name} (${rarityName(target)}), ` +
+    `${STRATEGY_LABELS[strategy].toLowerCase()}, lote ${batch} de ${batches} (até ${chance}%).`
   )
 }
 

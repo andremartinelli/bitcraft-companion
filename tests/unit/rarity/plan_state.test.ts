@@ -47,8 +47,8 @@ describe('addBatch', () => {
 
 describe('texts', () => {
   test('the goal line', () => {
-    expect(goalLine(ladder, 2, 'final', 1, 3)).toBe(
-      'Raridade: Sturdy Woven Shorts (Raro), só no tier final, lote 1 de 3.'
+    expect(goalLine('Sturdy Woven Shorts', 2, 'final', 1, 3, 50)).toBe(
+      'Raridade: Sturdy Woven Shorts (Raro), só no tier final, lote 1 de 3 (até 50%).'
     )
   })
 
