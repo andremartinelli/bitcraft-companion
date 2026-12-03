@@ -13,8 +13,10 @@ import {
   removeMember,
   setAutoShare,
 } from '@/models/group'
+import { saveFarmWaitHours, saveIngredientSeeds } from '@/models/user'
 import { saveOtherSteps, saveProfession } from '@/models/user_profession'
 import { otherStepsSchema, professionChoiceSchema } from '@/validators/profession'
+import { farmWaitHoursSchema, ingredientSeedsSchema } from '@/validators/user'
 import { groupInviteSchema, groupNameSchema, idSchema, inviteTokenSchema } from '@/validators/group'
 
 export interface GroupFormState {
@@ -135,5 +137,21 @@ export async function updateOtherSteps(input: unknown) {
   const user = await requireUser()
   const mode = otherStepsSchema.safeParse(input)
   if (mode.success) await saveOtherSteps(user.id, mode.data)
+  refresh()
+}
+
+/** PATCH /account/ingredient_seeds: the seeds an ingredient takes, farmed or made by the Upgrade */
+export async function updateIngredientSeeds(input: unknown) {
+  const user = await requireUser()
+  const mode = ingredientSeedsSchema.safeParse(input)
+  if (mode.success) await saveIngredientSeeds(user.id, mode.data)
+  refresh()
+}
+
+/** PATCH /account/farm_wait_hours: the longest the seed farms may wait (null: no limit) */
+export async function updateFarmWaitHours(input: unknown) {
+  const user = await requireUser()
+  const hours = farmWaitHoursSchema.safeParse(input)
+  if (hours.success) await saveFarmWaitHours(user.id, hours.data)
   refresh()
 }

@@ -4,6 +4,7 @@ import {
   resolveRecipeName,
   toConstructionRecipeRows,
   toCraftingRecipeRows,
+  toItemListRows,
   toItemRows,
   toTravelerTradeRows,
   verbOf,
@@ -126,6 +127,23 @@ describe('game data transform', () => {
       ],
       outputs: [{ key: 'item:30', quantity: 5 }],
     })
+  })
+
+  test("turns a random output's weights into chances, as the game rolls them", () => {
+    const stack = (item_id: number) => ({ item_id, quantity: 1, item_type: 'Item' })
+    const [tannedPelt, solo] = toItemListRows([
+      {
+        id: 1,
+        name: 'T3TannedHideOrCharm',
+        possibilities: [
+          { probability: 299, items: [stack(10)] },
+          { probability: 1, items: [stack(10), stack(11)] },
+        ],
+      },
+      { id: 2, name: 'T1 Starbulb', possibilities: [{ probability: 0.9, items: [stack(12)] }] },
+    ])
+    expect(tannedPelt.possibilities.map((p) => p.probability)).toEqual([299 / 300, 1 / 300])
+    expect(solo.possibilities.map((p) => p.probability)).toEqual([1])
   })
 
   test('stops on a recipe with two skill requirements', () => {

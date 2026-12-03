@@ -10,6 +10,7 @@ import { PlanCalculator } from '@/components/plans/plan_calculator'
 import { PlanDetails } from '@/components/plans/plan_details'
 import { PlanSharing, SharedPlanNotice } from '@/components/plans/plan_sharing'
 import { QuickPlanMenu } from '@/components/plans/quick_plan_menu'
+import { RarityGoalPanel } from '@/components/rarity/rarity_goal_panel'
 import { formatDate } from '@/lib/format'
 import { getCurrentUser, requireUser } from '@/lib/session'
 import { listGroups } from '@/models/group'
@@ -20,6 +21,7 @@ import { inventoryScope } from '@/services/inventory/scope'
 import { updatePlanOtherSteps, updatePlanSetting } from '@/app/(app)/plans/actions'
 import { stepsSettingOf } from '@/models/user_profession'
 import { quickPlanCatalog } from '@/services/plans/quick_plans'
+import { rarityGoalSummary } from '@/services/rarity/rarity_calculator'
 import { planIdSchema } from '@/validators/plan'
 
 interface PlanPageProps {
@@ -55,12 +57,13 @@ export default async function PlanPage({ params }: PlanPageProps) {
   const state = toCalculatorState(plan)
   const owner = plan.createdById === user.id
   const scope = await inventoryScope(user.id, plan.id)
-  const [panel, freshness, groups, quickPlans, stepsSetting] = await Promise.all([
-    calculate(state, scope),
+  const [panel, freshness, groups, quickPlans, stepsSetting, rarityGoal] = await Promise.all([
+    calculate(state, scope, user.id),
     inventoryFreshness(scope.playerIds),
     owner ? listGroups(user.id) : [],
     quickPlanCatalog(),
     stepsSettingOf(user.id, plan.id),
+    rarityGoalSummary(plan.id),
   ])
   const author = authorName(plan.updatedBy)
   const sharedGroups = new Set(plan.groupShares.map((share) => share.groupId))
@@ -105,6 +108,7 @@ export default async function PlanPage({ params }: PlanPageProps) {
         updated={`Atualizado em ${formatDate(plan.updatedAt)}${author ? ` por ${author}` : ''}`}
         notes={plan.notes}
       />
+      {rarityGoal && <RarityGoalPanel planId={plan.id} {...rarityGoal} />}
       <PlanCalculator
         planId={plan.id}
         state={state}

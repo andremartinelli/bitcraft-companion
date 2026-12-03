@@ -123,6 +123,43 @@ export class RecipeGraph {
     }
     return null
   }
+
+  private farmSeeds?: Map<number, FarmSeed>
+
+  /**
+   * A seed a farm multiplies: the replanted seed of a planting (see
+   * replantedSeed). `multiplier`: the seeds a planting gives back for each
+   * one planted (≈ 1.6 for Wispweave and Embergrain, ≈ 1.8 for Starbulb).
+   */
+  farmSeed(seedId: number): FarmSeed | null {
+    if (!this.farmSeeds) {
+      this.farmSeeds = new Map()
+      for (const [plantId, producers] of this.producers) {
+        for (const grows of producers) {
+          const seed = this.replantedSeed(grows.recipeId, plantId)
+          if (!seed || this.farmSeeds.has(seed.itemId)) continue
+          const planted = this.recipes
+            .get(grows.recipeId)!
+            .inputs.find((i) => i.itemId === seed.itemId)!
+          this.farmSeeds.set(seed.itemId, {
+            plantId,
+            recipeId: grows.recipeId,
+            perPlant: seed.perPlant,
+            multiplier: (seed.perPlant * grows.yield) / planted.quantity,
+          })
+        }
+      }
+    }
+    return this.farmSeeds.get(seedId) ?? null
+  }
+}
+
+export interface FarmSeed {
+  plantId: number
+  /** The planting */
+  recipeId: number
+  perPlant: number
+  multiplier: number
 }
 
 /** What the graph is built from: the rows of the game data tables */

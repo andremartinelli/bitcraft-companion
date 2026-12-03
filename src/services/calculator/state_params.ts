@@ -11,7 +11,8 @@ import type { CalculatorState } from '@/services/calculator/production_planner'
  * inv=0 (inventory off; on is the default).
  */
 
-export const MAX_TARGETS = 30
+// 60 since 2026-12-03: a rarity set (12 tools, step by step) puts a piece of each tier in the plan
+export const MAX_TARGETS = 60
 export const MAX_BUILDINGS = 30
 export const MAX_QUANTITY = 100_000
 export const MAX_BUILDING_QUANTITY = 1_000
@@ -42,7 +43,7 @@ function messageFor(path: PropertyKey[], code: string) {
   }
   if (field === 'owned') return 'O "já tenho" precisa ser um número inteiro entre 0 e 1.000.000.'
   if (field === 'targets' && code === 'too_big')
-    return 'Dá para calcular no máximo 30 itens de uma vez.'
+    return `Dá para calcular no máximo ${MAX_TARGETS} itens de uma vez.`
   if (field === 'buildings' && code === 'too_big') {
     return 'Dá para calcular no máximo 30 construções de uma vez.'
   }

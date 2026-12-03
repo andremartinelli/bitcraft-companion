@@ -1,5 +1,6 @@
 import { Stack } from '@chakra-ui/react'
 import type { Metadata } from 'next'
+import { IngredientSeeds } from '@/components/account/ingredient_seeds'
 import { MyProfessions } from '@/components/account/my_professions'
 import { CreateGroupForm } from '@/components/account/create_group_form'
 import { GroupCard } from '@/components/account/group_card'
@@ -8,22 +9,24 @@ import { PageHeader } from '@/components/layout/page_header'
 import { requireUser } from '@/lib/session'
 import { listGroups, listInvites, MAX_GROUP_PEOPLE } from '@/models/group'
 import { authorName } from '@/models/plan'
+import { seedSettingsOf } from '@/models/user'
 import { professionChoices, professionIdsOf, stepsSettingOf } from '@/models/user_profession'
 
 export const metadata: Metadata = { title: 'Conta' }
 
 /**
- * GET /account: "Minhas profissões", the invites waiting for the account,
+ * GET /account: "Minhas profissões", "Sementes do Chemical Catalyst", the invites waiting for the account,
  * its groups and "Criar grupo"
  */
 export default async function AccountPage() {
   const user = await requireUser()
-  const [groups, invites, professions, mine, stepsSetting] = await Promise.all([
+  const [groups, invites, professions, mine, stepsSetting, seedSettings] = await Promise.all([
     listGroups(user.id),
     listInvites(user.id),
     professionChoices(),
     professionIdsOf(user.id),
     stepsSettingOf(user.id),
+    seedSettingsOf(user.id),
   ])
 
   return (
@@ -35,6 +38,10 @@ export default async function AccountPage() {
       <MyProfessions
         professions={professions.map((p) => ({ ...p, mine: mine.includes(p.id) }))}
         otherSteps={stepsSetting.otherSteps}
+      />
+      <IngredientSeeds
+        value={seedSettings.ingredientSeeds}
+        waitHours={seedSettings.farmWaitHours}
       />
       {invites.length > 0 && (
         <GroupInvites

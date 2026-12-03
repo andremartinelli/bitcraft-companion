@@ -157,6 +157,120 @@ export function withSetsAndTools(tables: Record<GameTable, RawRow[]> = fixtureTa
 }
 
 /**
+ * Woven Shorts from T1 to T3 as the game data has them, with the rarity
+ * rolls: a real piece per rarity (no list) and a "box" per Craft input
+ * rarity whose list rolls it; Recraft (scrap + solvent) below the cap and
+ * Scrap of every rarity. Pieces 9101 (T1), 9110-9111 (T2), 9120-9122 (T3).
+ * With `withShirt`, a Woven Shirt the same way, ids + 1000: the cloth set T3.
+ */
+export function withWovenShorts(
+  tables: Record<GameTable, RawRow[]> = fixtureTables(),
+  { withShirt = false } = {}
+) {
+  const item = (
+    id: number,
+    name: string,
+    tier: number,
+    rarity = 'Common',
+    list = 0,
+    tag = 'Cloth Clothing'
+  ) => ({
+    id,
+    name,
+    description: '',
+    tier,
+    tag,
+    rarity,
+    item_list_id: list,
+  })
+  const stack = (item_id: number, quantity = 1) => ({ item_id, quantity, item_type: 'Item' })
+  const recipe = (id: number, verb: string, inputs: object[], outputs: object[]) => ({
+    id,
+    name: `${verb} {0}`,
+    time_requirement: 1,
+    stamina_requirement: 1,
+    building_requirement: null,
+    level_requirements: [{ skill_id: 3, level: 1 }],
+    tool_requirements: [],
+    consumed_item_stacks: inputs,
+    crafted_item_stacks: outputs,
+    actions_required: 10,
+    is_passive: false,
+    hide_without_required_knowledge: false,
+  })
+  const roll = (id: number, stay: number, up: number, chance: number) => ({
+    id,
+    name: `Woven Shorts Output ${id}`,
+    possibilities: [
+      { probability: 1 - chance, items: [{ ...stack(stay), durability: 0 }] },
+      { probability: chance, items: [{ ...stack(up), durability: 0 }] },
+    ],
+  })
+
+  tables.item_desc.push(
+    item(9190, 'Simple Armor Scrap', 2, 'Common', 0, 'Scrap'),
+    item(9191, 'Sturdy Armor Scrap', 3, 'Common', 0, 'Scrap'),
+    item(9195, 'Simple Reforging Solvent', 2, 'Default', 0, 'Reforging Solvent'),
+    item(9196, 'Infused Reforging Solvent', 3, 'Default', 0, 'Reforging Solvent')
+  )
+  const kinds: [string, number][] = [
+    ['Shorts', 0],
+    ...(withShirt ? [['Shirt', 1000] as [string, number]] : []),
+  ]
+  for (const [kind, o] of kinds) {
+    // Scrap and solvents are shared: not moved by the offset
+    const id = (n: number) => ((n >= 9190 && n < 9200) || n === 1030 ? n : n + o)
+    const name = (tier: string) => `${tier} Woven ${kind}`
+    tables.item_desc.push(
+      item(id(9101), name('Rough'), 1),
+      item(id(9110), name('Simple'), 2),
+      item(id(9111), name('Simple'), 2, 'Uncommon'),
+      item(id(9115), name('Simple'), 2, 'Common', id(9301)),
+      item(id(9120), name('Sturdy'), 3),
+      item(id(9121), name('Sturdy'), 3, 'Uncommon'),
+      item(id(9122), name('Sturdy'), 3, 'Rare'),
+      item(id(9125), name('Sturdy'), 3, 'Common', id(9302)),
+      item(id(9126), name('Sturdy'), 3, 'Uncommon', id(9303))
+    )
+    tables.item_list_desc.push(
+      roll(id(9301), id(9110), id(9111), 0.3),
+      roll(id(9302), id(9120), id(9121), 0.3),
+      roll(id(9303), id(9121), id(9122), 0.15)
+    )
+    tables.crafting_recipe_desc.push(
+      recipe(id(9201), 'Craft', [stack(id(1030), 4)], [stack(id(9101))]),
+      recipe(id(9202), 'Craft', [stack(id(9101)), stack(id(1030), 4)], [stack(id(9115))]),
+      recipe(
+        id(9203),
+        'Recraft',
+        [stack(id(9110)), stack(id(9190), 9), stack(id(9195))],
+        [stack(id(9115))]
+      ),
+      recipe(id(9204), 'Scrap', [stack(id(9110))], [stack(id(9190), 3)]),
+      recipe(id(9205), 'Scrap', [stack(id(9111))], [stack(id(9190), 9)]),
+      recipe(id(9206), 'Craft', [stack(id(9110)), stack(id(1030), 4)], [stack(id(9125))]),
+      recipe(id(9207), 'Craft', [stack(id(9111)), stack(id(1030), 4)], [stack(id(9126))]),
+      recipe(
+        id(9208),
+        'Recraft',
+        [stack(id(9120)), stack(id(9191), 9), stack(id(9196))],
+        [stack(id(9125))]
+      ),
+      recipe(
+        id(9209),
+        'Recraft',
+        [stack(id(9121)), stack(id(9191), 15), stack(id(9196))],
+        [stack(id(9126))]
+      ),
+      recipe(id(9210), 'Scrap', [stack(id(9120))], [stack(id(9191), 3)]),
+      recipe(id(9211), 'Scrap', [stack(id(9121))], [stack(id(9191), 9)]),
+      recipe(id(9212), 'Scrap', [stack(id(9122))], [stack(id(9191), 45)])
+    )
+  }
+  return tables
+}
+
+/**
  * A second way to make Rough Stripped Wood (recipe 106, "Carve"): 3 logs
  * give 2, in 50 actions. The saw (101) stays the default: lower id.
  */
