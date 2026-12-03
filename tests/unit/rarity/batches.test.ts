@@ -47,6 +47,7 @@ describe('batchesFor', () => {
     const runs = Array.from({ length: 100_000 }, (_, i) => {
       const chains = Math.ceil(Math.log(1 - (i + 0.5) / 100_000) / Math.log(0.955))
       return {
+        finished: true,
         crafts: [chains, chains, chains],
         recrafts: [0, 0, 0],
         scraps: [0, 0, 0],

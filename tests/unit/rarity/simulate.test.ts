@@ -67,7 +67,18 @@ describe('simulate', () => {
     expect(run({ ladder: ladder(3), target: 2, runs: 50 })).toEqual(run({ ladder: ladder(3), target: 2, runs: 50 }))
   })
 
-  test('too unlikely: null once a run goes past the cap', () => {
+  test('too unlikely: null when over 1% of the runs go past the cap', () => {
     expect(run({ ladder: ladder(4), target: 3, maxActions: 50 })).toBeNull()
+  })
+
+  test('a few runs past the cap fit no batch, but the strategy stays', () => {
+    const result = run({ ladder: ladder(3), target: 2, maxActions: 200 })!
+    const unfinished = result.runs.filter((r) => !r.finished).length
+    expect(unfinished).toBeGreaterThan(0)
+    expect(unfinished).toBeLessThanOrEqual(result.runs.length * 0.01)
+  })
+
+  test('stops at the action budget, after the minimum of runs', () => {
+    expect(run({ ladder: ladder(4), target: 3, runs: 100_000 })!.runs.length).toBeLessThan(100_000)
   })
 })

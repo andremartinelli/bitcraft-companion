@@ -31,14 +31,17 @@ export interface SimulationInput {
   strategy: Strategy
   /** Scrap they already have, by tier index (missing: 0) */
   startingScrap: number[]
+  /** At most; fewer once the runs spent the action budget (after MIN_RUNS) */
   runs: number
   seed: number
-  /** Actions (Crafts and Recrafts) one run may take before the strategy counts as too unlikely */
+  /** Actions (Crafts and Recrafts) one run may take; past it, the run never finishes */
   maxActions?: number
 }
 
 /** What one run took, by tier index (bottom first) */
 export interface RunResult {
+  /** False when it went past the cap on actions: it fits no batch */
+  finished: boolean
   crafts: number[]
   recrafts: number[]
   scraps: number[]
@@ -54,7 +57,13 @@ export interface Simulation {
   solventIds: number[]
 }
 
-export const MAX_ACTIONS = 50_000
+/** Actions one run may take: 20,000 crafts is no plan for a player */
+export const MAX_ACTIONS = 20_000
+/** The runs stop at the budget of actions, but never before this many */
+export const MIN_RUNS = 1_000
+export const ACTION_BUDGET = 4_000_000
+/** More unfinished runs than this, and the strategy is too unlikely: 99% can't be planned */
+export const MAX_UNFINISHED = 0.01
 
 /** mulberry32: small, fast and good enough for dice */
 export function seededRandom(seed: number) {
@@ -68,7 +77,11 @@ export function seededRandom(seed: number) {
   }
 }
 
-/** Null when a run needs more than `maxActions`: too unlikely to plan */
+/**
+ * Null when more than 1% of the runs need more than `maxActions`: too
+ * unlikely to plan. Bounded: the runs stop once they spent ACTION_BUDGET
+ * (after MIN_RUNS), so the page answers quickly; the seed keeps it the same.
+ */
 export function simulate(input: SimulationInput): Simulation | null {
   const { ladder, target, strategy, startingScrap, seed } = input
   const maxActions = input.maxActions ?? MAX_ACTIONS
@@ -83,9 +96,12 @@ export function simulate(input: SimulationInput): Simulation | null {
   )
   const random = seededRandom(seed)
   const runs: RunResult[] = []
+  let spent = 0
+  let unfinished = 0
 
-  for (let n = 0; n < input.runs; n++) {
+  for (let n = 0; n < input.runs && (n < MIN_RUNS || spent < ACTION_BUDGET); n++) {
     const result: RunResult = {
+      finished: true,
       crafts: tiers.map(() => 0),
       recrafts: tiers.map(() => 0),
       scraps: tiers.map(() => 0),
@@ -117,7 +133,11 @@ export function simulate(input: SimulationInput): Simulation | null {
 
     let done = false
     for (let actions = 0; !done; actions++) {
-      if (actions >= maxActions) return null
+      if (actions >= maxActions) {
+        result.finished = false
+        break
+      }
+      spent++
       let acted = false
       for (let tier = top; tier >= 1 && !acted; tier--) {
         const keptRarity = kept[tier]
@@ -144,6 +164,10 @@ export function simulate(input: SimulationInput): Simulation | null {
       }
     }
     runs.push(result)
+    // Hopeless (Mythic step by step): stop as soon as over 1% of the runs, and over 10, failed
+    if (!result.finished) unfinished++
+    if (unfinished > MIN_RUNS * MAX_UNFINISHED && unfinished > runs.length * MAX_UNFINISHED)
+      return null
   }
-  return { runs, solventIds }
+  return unfinished > runs.length * MAX_UNFINISHED ? null : { runs, solventIds }
 }

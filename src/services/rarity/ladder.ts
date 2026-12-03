@@ -24,6 +24,8 @@ export interface LadderRows {
     rarity: string | null
     list: { itemId: number; probability: number }[] | null
   }[]
+  /** Names of the scrap and solvents their recipes take, for the page */
+  otherItems?: { id: number; name: string }[]
   /** Their Craft, Recraft and Scrap recipes */
   recipes: {
     id: number
@@ -63,6 +65,8 @@ export interface Ladder {
   tiers: LadderTier[]
   /** Rarities the top tier's piece can be asked for: above Common, up to its cap */
   targetRarities: number[]
+  /** Names of the pieces, scrap and solvents, by item id */
+  itemNames: Record<number, string>
 }
 
 /** Chance the box's roll gives the piece of rarity `rarity`; 0 without a list */
@@ -140,5 +144,8 @@ export function buildLadder(rows: LadderRows): Ladder | null {
 
   const top = tiers[tiers.length - 1]
   const targetRarities = top.pieces.map((_, rank) => rank).filter((rank) => rank > 0)
-  return targetRarities.length ? { tiers, targetRarities } : null
+  const itemNames = Object.fromEntries(
+    [...rows.items, ...(rows.otherItems ?? [])].map((item) => [item.id, item.name])
+  )
+  return targetRarities.length ? { tiers, targetRarities, itemNames } : null
 }

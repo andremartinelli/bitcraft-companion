@@ -31,6 +31,7 @@ const KEYS = ['crafts', 'recrafts', 'scraps', 'scrapSpent', 'solvents'] as const
 
 /** The run finishes within the batch: no more crafts nor solvents than it has */
 const fits = (run: RunResult, batch: Pick<Batch, 'crafts' | 'solvents'>) =>
+  run.finished &&
   run.crafts.every((n, tier) => n <= batch.crafts[tier]) &&
   run.solvents.every((n, index) => n <= batch.solvents[index])
 
