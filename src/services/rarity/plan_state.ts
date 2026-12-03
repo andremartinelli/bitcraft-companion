@@ -101,7 +101,7 @@ function rungBody(ladder: Ladder, index: number, target: number, strategy: Strat
   if (index < ladder.tiers.length - 1) {
     return strategy === 'final'
       ? [`Fabrique a partir das ${below}. Todas sobem, qualquer raridade: não desmanche aqui.`]
-      : [`Fabrique a partir das ${below}. Só sobe a que sair ${rarityName(neededAt(ladder, index, target))}.`]
+      : [`Fabrique a partir das ${below}. Só sobe a que sair ${rarityFeminine(neededAt(ladder, index, target), false)}.`]
   }
   const from =
     strategy === 'final'

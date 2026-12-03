@@ -61,6 +61,11 @@ describe('texts', () => {
     expect(howTo(ladder, 2, 'ladder').filter((s) => s.includes('Recraft')).length).toBe(1)
   })
 
+  test('the middle rung uses the feminine rarity', () => {
+    const ladder4 = buildLadder(wovenShorts(4))!
+    expect(rungRule(ladder4, 2, 3, 'ladder')[0]).toMatch(/só sobe a que sair Rara\./i)
+  })
+
   test('the rule of each rung', () => {
     expect(rungRule(ladder, 0, 2, 'ladder')[0]).toContain('todas sobem')
     const mid = rungRule(ladder, 1, 2, 'ladder').join('\n')
