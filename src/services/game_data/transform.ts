@@ -96,9 +96,9 @@ export const isDeveloperItem = (raw: RawRow) =>
 
 /**
  * "The Art of Cheating" (secondary_knowledge_desc 12345): no player gets it,
- * so a crafting recipe that requires it is a developer's or a retired one
- * (Burn Simple Wood Log into Simple Charcoal, the "Grow {0}" on the Farming
- * Field). Matched by id, as the recipes reference it: the import doesn't read
+ * so a crafting or construction recipe or a shop offer that requires it is a
+ * developer's or a retired one (Burn Simple Wood Log into Simple Charcoal, the
+ * "Grow {0}" on the Farming Field, the Rough Kiln). Matched by id, as the recipes reference it: the import doesn't read
  * the knowledge table, and 12345 is a placeholder the game data keeps stable.
  * Left out of the import, so one imported before gets removed_at (decided
  * 2026-12-03). The retired "Grow" from seeds become plantings (below).
@@ -272,6 +272,7 @@ export interface TravelerTradeRow {
  */
 export function toTravelerTradeRows(orders: RawRow[]): TravelerTradeRow[] {
   return orders.flatMap((raw) => {
+    if (isDeveloperRecipe(raw)) return []
     if (
       typeof raw.id !== 'number' ||
       !Array.isArray(raw.offer_items) ||
@@ -509,29 +510,31 @@ export function toConstructionRecipeRows(
   recipes: RawRow[],
   buildingNames: Map<number, string>
 ): RecipeRow[] {
-  return recipes.map((raw) => {
-    const stacks = [
-      ...(raw.consumed_item_stacks ?? []),
-      ...(raw.consumed_cargo_stacks ?? []),
-    ] as RawStack[]
+  return recipes
+    .filter((raw) => !isDeveloperRecipe(raw))
+    .map((raw) => {
+      const stacks = [
+        ...(raw.consumed_item_stacks ?? []),
+        ...(raw.consumed_cargo_stacks ?? []),
+      ] as RawStack[]
 
-    return {
-      kind: 'construction' as const,
-      gameId: raw.id,
-      name: buildingNames.get(raw.building_description_id) ?? raw.name,
-      verb: 'Build',
-      actionsRequired: raw.actions_required,
-      timePerAction: round(raw.time_requirement),
-      staminaPerAction: round(raw.stamina_requirement),
-      ...requirements(raw, 'construction'),
-      buildingTypeId: null,
-      buildingTier: null,
-      isPassive: false,
-      hiddenWithoutKnowledge: false,
-      shards: raw.consumed_shards ?? 0,
-      pavingTier: raw.required_paving_tier ?? null,
-      inputs: stacks.map((s) => ({ key: stackKey(s), quantity: s.quantity })),
-      outputs: [],
-    }
-  })
+      return {
+        kind: 'construction' as const,
+        gameId: raw.id,
+        name: buildingNames.get(raw.building_description_id) ?? raw.name,
+        verb: 'Build',
+        actionsRequired: raw.actions_required,
+        timePerAction: round(raw.time_requirement),
+        staminaPerAction: round(raw.stamina_requirement),
+        ...requirements(raw, 'construction'),
+        buildingTypeId: null,
+        buildingTier: null,
+        isPassive: false,
+        hiddenWithoutKnowledge: false,
+        shards: raw.consumed_shards ?? 0,
+        pavingTier: raw.required_paving_tier ?? null,
+        inputs: stacks.map((s) => ({ key: stackKey(s), quantity: s.quantity })),
+        outputs: [],
+      }
+    })
 }

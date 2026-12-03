@@ -2,8 +2,10 @@ import { describe, expect, test } from 'vitest'
 import {
   GameDataFormatError,
   resolveRecipeName,
+  toConstructionRecipeRows,
   toCraftingRecipeRows,
   toItemRows,
+  toTravelerTradeRows,
   verbOf,
 } from '@/services/game_data/transform'
 import { fixtureTables } from '../../helpers/game_data'
@@ -57,6 +59,29 @@ describe('game data transform', () => {
       new Map()
     )
     expect(rows.map((row) => row.gameId)).toEqual([2, 3])
+  })
+
+  test('leaves out the constructions and shop offers that require "The Art of Cheating"', () => {
+    const tables = fixtureTables()
+    const [building] = tables.construction_recipe_desc
+    const [offer] = tables.traveler_trade_order_desc
+    const cheat = { required_knowledges: [12345] }
+
+    const buildings = toConstructionRecipeRows(
+      [
+        { ...building, id: 1, ...cheat },
+        { ...building, id: 2 },
+      ],
+      new Map()
+    )
+    const offers = toTravelerTradeRows([
+      { ...offer, id: 1, ...cheat },
+      { ...offer, id: 2 },
+    ])
+    expect([buildings.map((row) => row.gameId), offers.map((row) => row.gameId)]).toEqual([
+      [2],
+      [2],
+    ])
   })
 
   test('the retired "Grow" from seeds becomes a planting with the guide\'s numbers', () => {
