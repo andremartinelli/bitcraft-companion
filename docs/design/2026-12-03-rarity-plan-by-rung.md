@@ -1,6 +1,6 @@
 # Rarity plans by rung: design
 
-Date: 2026-12-03 · Status: **draft, waiting for the owner's approval**. Follows `docs/design/2026-12-03-rarity-calculator.md`.
+Date: 2026-12-03 · Status: **approved on 2026-12-03**. Follows `docs/design/2026-12-03-rarity-calculator.md`.
 
 ## Intent
 
@@ -143,6 +143,10 @@ Where:
 ## Simulation on the plan page
 
 The rung numbers need the strategy's simulation, about 250–300 ms for 12 tools. The plan page re-renders after every saved change (`refresh()`), so results are kept in a small in-memory cache keyed like `simulationKey` (same ladder numbers, target, strategy and starting scrap → same runs), bounded in entries. A cold instance pays it once. *Claude's call.*
+
+## Preview account
+
+Every preview build gives the test account (`src/services/preview/preview_account.ts`) a rarity plan, next to its quick plans: the 12 tools of T4 (Elenvar), Epic, "Degrau por degrau", 90% (the owner's choice, 2026-12-03). It goes through every rung with a different rule (T2 only the Uncommon goes up, T3 only the Rare, T4 stops at Epic). Batch 1 is large (about 3,360 T1 crafts, 264 at T4 and 1,500 Recrafts for the 12 tools), within the plan limits (51 targets out of 60). Like the quick plans, a failure becomes a build warning, not a failed deploy.
 
 ## Data
 
