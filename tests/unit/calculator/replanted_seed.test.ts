@@ -223,6 +223,19 @@ describe('seeds the harvest gives back', () => {
     ])
   })
 
+  test('a place covered by what the other planting made over its need adds no step', () => {
+    const state = {
+      ...emptyState(),
+      targets: [
+        { itemId: CATALYST, quantity: 1 },
+        { itemId: B_FILAMENT, quantity: 2 },
+      ],
+    }
+    // 7 plantings for 6.25 plants: the 0.4 plant the filament takes is already there
+    const plantings = plan(graph, state).steps.filter((s) => s.itemId === B_PLANT)
+    expect(plantings).toEqual([expect.objectContaining({ recipeId: 75, crafts: 7, needed: 6.65 })])
+  })
+
   test('a recipe chosen for the seeds is followed', () => {
     const state = {
       ...emptyState(),

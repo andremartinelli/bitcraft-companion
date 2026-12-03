@@ -253,7 +253,8 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
   const addStep = (node: PlanNode) => {
     const list = steps.get(node.itemId) ?? []
     // One step per recipe: a plant can grow from its seeds here and from wild seeds there
-    let step = list.find((s) => !s.done && s.recipeId === node.recipeId)
+    // (covered by what another craft made over its need, it joins that one)
+    let step = list.find((s) => !s.done && (s.recipeId === node.recipeId || node.crafts === 0))
     if (!step) {
       step = newStep(node.itemId, node.recipeId!, false)
       // Made here: it replaces a done step of the same item (what they have is used
