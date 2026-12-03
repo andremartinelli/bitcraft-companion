@@ -81,11 +81,11 @@ export interface PlayerTravelerTask {
   completed: boolean
 }
 
-/** /api/players/{id}/quests: the quest chains the player started or completed */
-export interface PlayerQuest {
-  /** quest_chain_desc id */
-  questChainDescId: number
-  completed: boolean
+/** /api/players/{id}/knowledges/secondary: the player's secondary knowledges */
+export interface PlayerKnowledge {
+  /** secondary_knowledge_desc id */
+  id: number
+  state: string
 }
 
 /** /api/players/{id}/inventories: camelCase, itemType 0 = item, 1 = cargo */
@@ -172,9 +172,9 @@ export default class BitJitaClient {
     )
   }
 
-  playerQuests(entityId: string) {
-    return this.get<{ quests?: PlayerQuest[] | null }>(
-      `/api/players/${encodeURIComponent(entityId)}/quests`
+  playerKnowledges(entityId: string) {
+    return this.get<{ entries?: PlayerKnowledge[] | null }>(
+      `/api/players/${encodeURIComponent(entityId)}/knowledges/secondary`
     )
   }
 

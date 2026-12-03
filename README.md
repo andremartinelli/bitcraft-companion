@@ -83,7 +83,7 @@ The **Raridade** page (`/rarity`, also "Calcular raridade" on an equipment item'
 
 ## Tasks
 
-The **Tasks** page (`/tasks`) lists the travelers' tasks (not quests). On top, the tasks your character has now, read from BitJita with the inventory. Below, every task of your tier with each traveler, from the game data: the tier is the one your quests unlocked with that traveler (for Heimlich, "The Best Ingredients (I)" unlocks T2, "(II)" T3 and so on; without them, T1). Ramparte has no tiers: each creature's tasks take its own quest, so his go by your level. Travelers sometimes give tasks of lower tiers, too. Each item shows how many you have and how many are missing. The **Inventários** menu at the top picks what counts there, saved for your account: your character and your ticked claims (each can be left out), and the characters of people of your groups you tick (only their character, not their claims).
+The **Tasks** page (`/tasks`) lists the travelers' tasks (not quests). On top, the tasks your character has now, read from BitJita with the inventory. Below, every task each traveler can give you, by the game server's own rule: your level in the traveler's skill and the knowledges your quests granted (for Heimlich, "The Best Ingredients (I)" unlocks the T2 tasks, "(II)" the T3 ones, and each tier drops the tasks two tiers below; Ramparte's creature tasks take that creature's quest). Each item shows how many you have and how many are missing. The **Inventários** menu at the top picks what counts there, saved for your account: your character and your ticked claims (each can be left out), and the characters of people of your groups you tick (only their character, not their claims).
 
 ## Tests
 

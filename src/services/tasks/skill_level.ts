@@ -1,7 +1,9 @@
 /**
  * Total XP to reach each skill level (index 0 = level 1), the same for every
- * skill. Copied from BitJita's level calculator (26/11/2026): the game data
- * repository has no such table.
+ * skill. It equals the game server's formula (experience_for_level in
+ * BitCraftPublic's experience_stack.rs, checked 03/12/2026), which the server
+ * also uses to decide which traveler tasks a character can get. It stops at
+ * 120: levels 121 to 125 overflow the server's i32.
  */
 const LEVEL_XP = [
   0, 520, 1100, 1740, 2460, 3270, 4170, 5170, 6290, 7540, 8930, 10490, 12220, 14160, 16320, 18730,

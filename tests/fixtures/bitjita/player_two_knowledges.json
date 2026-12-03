@@ -1,0 +1,9 @@
+{
+  "key": "secondary",
+  "label": "Secondary Knowledge",
+  "hydrated": true,
+  "total": 1,
+  "acquired": 1,
+  "discovered": 0,
+  "entries": [{ "id": 7004, "state": "Acquired", "name": "Construction Tasks Tier 4" }]
+}
