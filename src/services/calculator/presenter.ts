@@ -136,6 +136,8 @@ export interface PresentOptions {
   /** Who has each item, when there is inventory */
   holders?: Map<number, ItemHolder[]> | null
   inventory?: InventoryOption
+  /** BitJita's map for each raw material that has a place on it, by item id */
+  mapUrls?: Record<number, string>
 }
 
 export interface PresentedNode {
@@ -851,6 +853,8 @@ export function present(
     })),
     owned: Object.entries(state.owned).map(([itemId, quantity]) => ({ itemId, quantity })),
     inventory: extras.inventory ?? { available: false, syncedAt: null },
+    /** The 📍 on the cards of what has a place on BitJita's map ("Onde encontrar") */
+    mapUrls: extras.mapUrls ?? {},
   }
 }
 

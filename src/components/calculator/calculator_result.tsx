@@ -47,6 +47,9 @@ type ProfessionSteps = CalculatorPanel['professions'][number]
 /** "Concluídos: Colapsar": finished boxes start closed (remembered apart) */
 const CollapseDone = createContext(false)
 
+/** BitJita's map of each item that has a place on it, by item id: the 📍 on its cards */
+const MapUrls = createContext<Record<number, string>>({})
+
 interface ResultProps {
   panel: CalculatorPanel
   /** Where the open rounds are remembered: "/calculator", "/plans/3" */
@@ -130,7 +133,10 @@ function HaveNeed({
   )
 }
 
-/** A card of the Steps: "300/456 [icon] Item", with a green border once they have all of it */
+/**
+ * A card of the Steps: "300/456 [icon] Item", with a green border once they
+ * have all of it, and a 📍 to BitJita's map when the item has a place on it
+ */
 function StepChip({
   item,
   have,
@@ -147,6 +153,7 @@ function StepChip({
       item={item}
       complete={haveTone(have, need) === 'green'}
       amount={<HaveNeed have={have} need={need} approximate={approximate} />}
+      mapUrl={use(MapUrls)[item.id]}
     />
   )
 }
@@ -787,195 +794,197 @@ export function CalculatorResult({
         </Alert.Root>
       )}
 
-      <CollapseDone value={doneMode === 'collapse'}>
-        <Box
-          as="section"
-          aria-labelledby="calc-steps"
-          data-hide-done={hideDone ? '' : undefined}
-          // Done lines, and rounds or professions with nothing left
-          css={{
-            '&[data-hide-done] :is([data-done], details[data-complete])': { display: 'none' },
-          }}
-        >
-          <Flex align="center" justify="space-between" gap="3" mb="1" wrap="wrap">
-            <HStack gap="3" wrap="wrap">
-              <Heading id="calc-steps" size="lg">
-                Etapas
-              </Heading>
-              <HStack gap="0" role="group" aria-label="Agrupar as etapas">
-                {(byRung ? RUNG_VIEWS : VIEWS).map((value) => (
-                  <Button
-                    key={value}
-                    size="xs"
-                    variant={view === value ? 'subtle' : 'ghost'}
-                    aria-pressed={view === value}
-                    onClick={() => setView(value)}
-                  >
-                    {VIEW_LABELS[value]}
-                  </Button>
-                ))}
-              </HStack>
-            </HStack>
-            <HStack gap="1" wrap="wrap">
-              {panel.doneCount > 0 && (
-                <OtherStepsSelect
-                  label={`Concluídos (${panel.doneCount})`}
-                  value={doneMode}
-                  save={async (mode) => setDoneMode(mode)}
-                />
-              )}
-            </HStack>
-          </Flex>
-          <Flex mb="3" gap="3" wrap="wrap" justify="space-between" align="baseline">
-            <Hint>
-              {view === 'round'
-                ? 'Primeiro, coletar a matéria-prima. Depois, cada item uma vez, somando a árvore inteira: uma rodada só depende das anteriores e, dentro dela, vai por estação. '
-                : view === 'rung'
-                  ? 'Primeiro, preparar os materiais. Depois, cada degrau sobe as peças um tier, seguindo a regra dele. '
-                  : 'Cada profissão com a coleta e a fabricação dela, na ordem das rodadas. '}
-              No card, o que vocês têm / o que precisa: vermelho abaixo de 60%, amarelo até 99%,
-              verde completo. <strong>Riscado é o que vocês já têm:</strong> não precisa fazer nem
-              coletar o que vai nele.
-            </Hint>
-            {saveOtherSteps && mine.length > 0 && (
-              <OtherStepsSelect value={mode} save={saveOtherSteps} />
-            )}
-          </Flex>
-          {hiddenCount > 0 && (
-            <Box mb="3" px="3" py="2" rounded="l2" bg="orange.subtle" textStyle="sm">
-              {hiddenCount} {hiddenCount === 1 ? 'etapa' : 'etapas'} de outras profissões{' '}
-              {hiddenCount === 1 ? 'escondida' : 'escondidas'}: o plano ainda não está completo.
-            </Box>
-          )}
-
-          {panel.otherSources && (
-            <RoundBox
-              title={panel.otherSources.name}
-              count={[
-                countOf(panel.otherSources.entries.length, panel.otherSources.doneCount),
-                panel.otherSources.hexCoinLabel,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-              rememberKey={`${storageKey}:other-sources`}
-              complete={panel.otherSources.complete}
-            >
-              <Box as="ul" listStyleType="none">
-                {panel.otherSources.entries.map((row) => (
-                  <MaterialRow key={row.itemId} row={row} />
-                ))}
-              </Box>
-            </RoundBox>
-          )}
-
-          {view === 'rung' && byRung ? (
-            <>
-              {renderGather(true)}
-              {renderCrafts(byRung.prepRounds, true)}
-              {byRung.rungs.map((rung, i) =>
-                // A rung with nothing to craft at its tier is left out
-                rung.steps.length ? (
-                  <RoundBox
-                    key={rung.tier}
-                    title={`Degrau ${i + 1} · T${rung.tier} ${rung.name}`}
-                    count={rung.countLabel}
-                    rememberKey={`${storageKey}:rung:${rung.tier}`}
-                    complete={rung.complete}
-                  >
-                    {rung.rule.map((line) => (
-                      <Hint key={line}>{line}</Hint>
-                    ))}
-                    {rung.numbers && <Hint>{rung.numbers}</Hint>}
-                    {rung.steps.map((step) => (
-                      <StepRow
-                        key={`${step.itemId}:${step.recipeId}`}
-                        step={step}
-                        onChoice={onChoice}
-                      />
-                    ))}
-                  </RoundBox>
-                ) : null
-              )}
-            </>
-          ) : view === 'profession' ? (
-            visible(panel.professions, true).map((profession: ProfessionSteps) => {
-              const gather = profession.entries.flatMap((e) => (e.kind === 'material' ? [e] : []))
-              const steps = profession.entries.flatMap((e) => (e.kind === 'step' ? [e] : []))
-              const planted = (e: (typeof steps)[number]) => e.step.recipe?.verb === PLANT_VERB
-              // Farming: first what is made, then what is planted (decided 2026-11-27)
-              const stepBoxes = [
-                { key: 'craft', name: 'Fabricar', entries: steps.filter((e) => !planted(e)) },
-                { key: 'plant', name: 'Plantar', entries: steps.filter(planted) },
-              ]
-              const gatherDone = gather.filter((e) => e.row.complete).length
-              return (
-                <RoundBox
-                  key={profession.key}
-                  title={profession.name}
-                  count={profession.countLabel}
-                  rememberKey={`${storageKey}:profession:${profession.key}`}
-                  complete={profession.complete}
-                  collapsed={collapsed(profession.skill)}
-                >
-                  {gather.length > 0 && (
-                    <ProfessionBox
-                      name="Coletar"
-                      count={countOf(gather.length, gatherDone)}
-                      rememberKey={`${storageKey}:profession:${profession.key}:gather`}
-                      complete={gatherDone === gather.length}
+      <MapUrls value={panel.mapUrls}>
+        <CollapseDone value={doneMode === 'collapse'}>
+          <Box
+            as="section"
+            aria-labelledby="calc-steps"
+            data-hide-done={hideDone ? '' : undefined}
+            // Done lines, and rounds or professions with nothing left
+            css={{
+              '&[data-hide-done] :is([data-done], details[data-complete])': { display: 'none' },
+            }}
+          >
+            <Flex align="center" justify="space-between" gap="3" mb="1" wrap="wrap">
+              <HStack gap="3" wrap="wrap">
+                <Heading id="calc-steps" size="lg">
+                  Etapas
+                </Heading>
+                <HStack gap="0" role="group" aria-label="Agrupar as etapas">
+                  {(byRung ? RUNG_VIEWS : VIEWS).map((value) => (
+                    <Button
+                      key={value}
+                      size="xs"
+                      variant={view === value ? 'subtle' : 'ghost'}
+                      aria-pressed={view === value}
+                      onClick={() => setView(value)}
                     >
-                      {gather.map((entry) => (
-                        <MaterialRow key={entry.row.itemId} row={entry.row} />
+                      {VIEW_LABELS[value]}
+                    </Button>
+                  ))}
+                </HStack>
+              </HStack>
+              <HStack gap="1" wrap="wrap">
+                {panel.doneCount > 0 && (
+                  <OtherStepsSelect
+                    label={`Concluídos (${panel.doneCount})`}
+                    value={doneMode}
+                    save={async (mode) => setDoneMode(mode)}
+                  />
+                )}
+              </HStack>
+            </Flex>
+            <Flex mb="3" gap="3" wrap="wrap" justify="space-between" align="baseline">
+              <Hint>
+                {view === 'round'
+                  ? 'Primeiro, coletar a matéria-prima. Depois, cada item uma vez, somando a árvore inteira: uma rodada só depende das anteriores e, dentro dela, vai por estação. '
+                  : view === 'rung'
+                    ? 'Primeiro, preparar os materiais. Depois, cada degrau sobe as peças um tier, seguindo a regra dele. '
+                    : 'Cada profissão com a coleta e a fabricação dela, na ordem das rodadas. '}
+                No card, o que vocês têm / o que precisa: vermelho abaixo de 60%, amarelo até 99%,
+                verde completo. <strong>Riscado é o que vocês já têm:</strong> não precisa fazer nem
+                coletar o que vai nele.
+              </Hint>
+              {saveOtherSteps && mine.length > 0 && (
+                <OtherStepsSelect value={mode} save={saveOtherSteps} />
+              )}
+            </Flex>
+            {hiddenCount > 0 && (
+              <Box mb="3" px="3" py="2" rounded="l2" bg="orange.subtle" textStyle="sm">
+                {hiddenCount} {hiddenCount === 1 ? 'etapa' : 'etapas'} de outras profissões{' '}
+                {hiddenCount === 1 ? 'escondida' : 'escondidas'}: o plano ainda não está completo.
+              </Box>
+            )}
+
+            {panel.otherSources && (
+              <RoundBox
+                title={panel.otherSources.name}
+                count={[
+                  countOf(panel.otherSources.entries.length, panel.otherSources.doneCount),
+                  panel.otherSources.hexCoinLabel,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                rememberKey={`${storageKey}:other-sources`}
+                complete={panel.otherSources.complete}
+              >
+                <Box as="ul" listStyleType="none">
+                  {panel.otherSources.entries.map((row) => (
+                    <MaterialRow key={row.itemId} row={row} />
+                  ))}
+                </Box>
+              </RoundBox>
+            )}
+
+            {view === 'rung' && byRung ? (
+              <>
+                {renderGather(true)}
+                {renderCrafts(byRung.prepRounds, true)}
+                {byRung.rungs.map((rung, i) =>
+                  // A rung with nothing to craft at its tier is left out
+                  rung.steps.length ? (
+                    <RoundBox
+                      key={rung.tier}
+                      title={`Degrau ${i + 1} · T${rung.tier} ${rung.name}`}
+                      count={rung.countLabel}
+                      rememberKey={`${storageKey}:rung:${rung.tier}`}
+                      complete={rung.complete}
+                    >
+                      {rung.rule.map((line) => (
+                        <Hint key={line}>{line}</Hint>
                       ))}
-                    </ProfessionBox>
-                  )}
-                  {stepBoxes.map((box) => {
-                    if (!box.entries.length) return null
-                    const done = box.entries.filter((e) => e.step.done).length
-                    return (
+                      {rung.numbers && <Hint>{rung.numbers}</Hint>}
+                      {rung.steps.map((step) => (
+                        <StepRow
+                          key={`${step.itemId}:${step.recipeId}`}
+                          step={step}
+                          onChoice={onChoice}
+                        />
+                      ))}
+                    </RoundBox>
+                  ) : null
+                )}
+              </>
+            ) : view === 'profession' ? (
+              visible(panel.professions, true).map((profession: ProfessionSteps) => {
+                const gather = profession.entries.flatMap((e) => (e.kind === 'material' ? [e] : []))
+                const steps = profession.entries.flatMap((e) => (e.kind === 'step' ? [e] : []))
+                const planted = (e: (typeof steps)[number]) => e.step.recipe?.verb === PLANT_VERB
+                // Farming: first what is made, then what is planted (decided 2026-11-27)
+                const stepBoxes = [
+                  { key: 'craft', name: 'Fabricar', entries: steps.filter((e) => !planted(e)) },
+                  { key: 'plant', name: 'Plantar', entries: steps.filter(planted) },
+                ]
+                const gatherDone = gather.filter((e) => e.row.complete).length
+                return (
+                  <RoundBox
+                    key={profession.key}
+                    title={profession.name}
+                    count={profession.countLabel}
+                    rememberKey={`${storageKey}:profession:${profession.key}`}
+                    complete={profession.complete}
+                    collapsed={collapsed(profession.skill)}
+                  >
+                    {gather.length > 0 && (
                       <ProfessionBox
-                        key={box.key}
-                        name={box.name}
-                        count={countOf(box.entries.length, done)}
-                        rememberKey={`${storageKey}:profession:${profession.key}:${box.key}`}
-                        complete={done === box.entries.length}
+                        name="Coletar"
+                        count={countOf(gather.length, gatherDone)}
+                        rememberKey={`${storageKey}:profession:${profession.key}:gather`}
+                        complete={gatherDone === gather.length}
                       >
-                        {box.entries.map((entry) => (
-                          <StepRow
-                            key={`${entry.step.itemId}:${entry.step.recipeId}`}
-                            step={entry.step}
-                            onChoice={onChoice}
-                          />
+                        {gather.map((entry) => (
+                          <MaterialRow key={entry.row.itemId} row={entry.row} />
                         ))}
                       </ProfessionBox>
-                    )
-                  })}
-                </RoundBox>
-              )
-            })
-          ) : (
-            renderRounds()
-          )}
-          {!panel.rounds.length && !panel.buildRound && (
-            <Hint>Nada para fabricar: vocês já têm tudo.</Hint>
-          )}
+                    )}
+                    {stepBoxes.map((box) => {
+                      if (!box.entries.length) return null
+                      const done = box.entries.filter((e) => e.step.done).length
+                      return (
+                        <ProfessionBox
+                          key={box.key}
+                          name={box.name}
+                          count={countOf(box.entries.length, done)}
+                          rememberKey={`${storageKey}:profession:${profession.key}:${box.key}`}
+                          complete={done === box.entries.length}
+                        >
+                          {box.entries.map((entry) => (
+                            <StepRow
+                              key={`${entry.step.itemId}:${entry.step.recipeId}`}
+                              step={entry.step}
+                              onChoice={onChoice}
+                            />
+                          ))}
+                        </ProfessionBox>
+                      )
+                    })}
+                  </RoundBox>
+                )
+              })
+            ) : (
+              renderRounds()
+            )}
+            {!panel.rounds.length && !panel.buildRound && (
+              <Hint>Nada para fabricar: vocês já têm tudo.</Hint>
+            )}
 
-          {panel.buildRound && (
-            <RoundBox
-              title={`Rodada ${panel.buildRound.round} · Construir`}
-              count={`${panel.buildRound.entries.length} ${panel.buildRound.entries.length === 1 ? 'construção' : 'construções'}`}
-              rememberKey={`${storageKey}:round:build`}
-              complete={false}
-            >
-              <Box as="ul" listStyleType="none">
-                {panel.buildRound.entries.map((build) => (
-                  <BuildRow key={build.recipeId} build={build} />
-                ))}
-              </Box>
-            </RoundBox>
-          )}
-        </Box>
-      </CollapseDone>
+            {panel.buildRound && (
+              <RoundBox
+                title={`Rodada ${panel.buildRound.round} · Construir`}
+                count={`${panel.buildRound.entries.length} ${panel.buildRound.entries.length === 1 ? 'construção' : 'construções'}`}
+                rememberKey={`${storageKey}:round:build`}
+                complete={false}
+              >
+                <Box as="ul" listStyleType="none">
+                  {panel.buildRound.entries.map((build) => (
+                    <BuildRow key={build.recipeId} build={build} />
+                  ))}
+                </Box>
+              </RoundBox>
+            )}
+          </Box>
+        </CollapseDone>
+      </MapUrls>
 
       <RememberedDetails
         rememberKey="calc:tree"

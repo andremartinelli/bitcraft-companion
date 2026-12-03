@@ -120,26 +120,42 @@ export interface MapSources {
 }
 
 /**
- * The active gatherings and hunts that give an item, directly or inside a
- * random output ("Onde encontrar"). Empty for an item only made by recipes.
+ * The active gatherings and hunts that give each item, directly or inside a
+ * random output ("Onde encontrar"). An item only made by recipes is left out.
  */
-export async function mapSources(itemId: number): Promise<MapSources> {
-  const rows = await db.$queryRaw<{ source: 'resource' | 'enemy'; map_id: number }[]>`
-    SELECT DISTINCT e.source::text AS source,
+export async function mapSourcesByItem(itemIds: number[]): Promise<Map<number, MapSources>> {
+  if (!itemIds.length) return new Map()
+  const rows = await db.$queryRaw<
+    { item_id: number; source: 'resource' | 'enemy'; map_id: number | null }[]
+  >`
+    SELECT DISTINCT given.item_id, e.source::text AS source,
            CASE WHEN e.source = 'enemy' THEN e.game_id ELSE e.resource_id END AS map_id
     FROM extraction_recipes e
     JOIN extraction_recipe_outputs eo ON eo.extraction_recipe_id = e.id
     JOIN items o ON o.id = eo.item_id
-    WHERE e.removed_at IS NULL
-      AND (eo.item_id = ${itemId} OR EXISTS (
-        SELECT 1 FROM item_lists l
-        JOIN item_list_possibilities p ON p.item_list_id = l.id
-        JOIN item_list_possibility_items pi ON pi.possibility_id = p.id
-        WHERE l.id = o.item_list_id AND l.removed_at IS NULL AND pi.item_id = ${itemId}))
+    JOIN LATERAL (
+      SELECT eo.item_id
+      UNION
+      SELECT pi.item_id FROM item_lists l
+      JOIN item_list_possibilities p ON p.item_list_id = l.id
+      JOIN item_list_possibility_items pi ON pi.possibility_id = p.id
+      WHERE l.id = o.item_list_id AND l.removed_at IS NULL
+    ) given ON true
+    WHERE e.removed_at IS NULL AND given.item_id = ANY(${itemIds}::int[])
     ORDER BY map_id`
-  const ids = (source: string) =>
-    rows.filter((r) => r.source === source && r.map_id !== null).map((r) => r.map_id)
-  return { resources: ids('resource'), enemies: ids('enemy') }
+  const byItem = new Map<number, MapSources>()
+  for (const row of rows) {
+    if (row.map_id === null) continue
+    const sources = byItem.get(row.item_id) ?? { resources: [], enemies: [] }
+    sources[row.source === 'enemy' ? 'enemies' : 'resources'].push(row.map_id)
+    byItem.set(row.item_id, sources)
+  }
+  return byItem
+}
+
+/** The same for one item: empty when it comes only from recipes */
+export async function mapSources(itemId: number): Promise<MapSources> {
+  return (await mapSourcesByItem([itemId])).get(itemId) ?? { resources: [], enemies: [] }
 }
 
 /**

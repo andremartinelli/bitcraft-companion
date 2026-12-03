@@ -2,6 +2,7 @@
 
 import { Badge, Box, Text } from '@chakra-ui/react'
 import NextLink from 'next/link'
+import { LuMapPin } from 'react-icons/lu'
 import type { ReactNode } from 'react'
 import { ItemIcon } from '@/components/items/item_icon'
 import { formatNumber, rarityLabel } from '@/lib/format'
@@ -33,6 +34,8 @@ interface ItemChipProps {
   output?: boolean
   /** They have all of it (the Steps): a green border */
   complete?: boolean
+  /** BitJita's map with where the item is ("Onde encontrar"): a 📍 at the end, in a new tab */
+  mapUrl?: string | null
 }
 
 function Chip({
@@ -64,34 +67,75 @@ function Chip({
   )
 }
 
-/** Link to an item page: "2× [icon] Rough Plank T1 Raro" */
-export function ItemChip({ item, quantity, amount, output, complete }: ItemChipProps) {
+/**
+ * Link to an item page: "2× [icon] Rough Plank T1 Raro". With a place on
+ * the map, a 📍 after it: a second link inside the same border, since a link
+ * can't hold another.
+ */
+export function ItemChip({ item, quantity, amount, output, complete, mapUrl }: ItemChipProps) {
   const rarity = rarityLabel(item.rarity)
-  return (
-    <NextLink href={`/items/${item.id}`} className="item-chip">
-      <Chip output={output} complete={complete}>
-        {quantity !== undefined && quantity !== null && (
-          <Text as="span" fontWeight="semibold" fontVariantNumeric="tabular-nums">
-            {formatNumber(quantity)}×
-          </Text>
-        )}
-        {amount}
-        <ItemIcon assetName={item.iconAssetName} />
-        <Text as="span" _hover={{ textDecoration: 'underline' }}>
-          {item.name}
+  const content = (
+    <>
+      {quantity !== undefined && quantity !== null && (
+        <Text as="span" fontWeight="semibold" fontVariantNumeric="tabular-nums">
+          {formatNumber(quantity)}×
         </Text>
-        {item.tier > 0 && (
-          <Badge size="xs" variant="outline" colorPalette="gray">
-            T{item.tier}
-          </Badge>
-        )}
-        {rarity && (
-          <Badge size="xs" colorPalette={RARITY_COLORS[item.rarity!] ?? 'gray'}>
-            {rarity}
-          </Badge>
-        )}
+      )}
+      {amount}
+      <ItemIcon assetName={item.iconAssetName} />
+      <Text as="span" _hover={{ textDecoration: 'underline' }}>
+        {item.name}
+      </Text>
+      {item.tier > 0 && (
+        <Badge size="xs" variant="outline" colorPalette="gray">
+          T{item.tier}
+        </Badge>
+      )}
+      {rarity && (
+        <Badge size="xs" colorPalette={RARITY_COLORS[item.rarity!] ?? 'gray'}>
+          {rarity}
+        </Badge>
+      )}
+    </>
+  )
+  if (!mapUrl) {
+    return (
+      <NextLink href={`/items/${item.id}`} className="item-chip">
+        <Chip output={output} complete={complete}>
+          {content}
+        </Chip>
+      </NextLink>
+    )
+  }
+  return (
+    // "item-chip > span" is the bordered chip, as above: a done step strikes it through
+    <span className="item-chip">
+      <Chip output={output} complete={complete}>
+        <Box asChild display="inline-flex" alignItems="center" gap="1.5">
+          <NextLink href={`/items/${item.id}`}>{content}</NextLink>
+        </Box>
+        <Box
+          asChild
+          display="inline-flex"
+          alignItems="center"
+          alignSelf="stretch"
+          ps="1.5"
+          borderStartWidth="1px"
+          color="fg.muted"
+          _hover={{ color: 'fg' }}
+        >
+          <a
+            href={mapUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Onde encontrar ${item.name} no mapa da BitJita`}
+            title="Onde encontrar (mapa da BitJita)"
+          >
+            <LuMapPin size="14" aria-hidden />
+          </a>
+        </Box>
       </Chip>
-    </NextLink>
+    </span>
   )
 }
 
