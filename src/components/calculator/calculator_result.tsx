@@ -17,6 +17,7 @@ import { createContext, Fragment, use, useState, useSyncExternalStore, type Reac
 import { LuCircleCheck } from 'react-icons/lu'
 import { RecipePicker } from '@/components/calculator/recipe_picker'
 import { ItemChip, StaticChip, type ChipItem } from '@/components/items/item_chip'
+import { ItemIcon } from '@/components/items/item_icon'
 import { EmptyNotice } from '@/components/layout/empty_notice'
 import { OtherStepsSelect } from '@/components/calculator/other_steps_select'
 import { CommitInput } from '@/components/ui/commit_input'
@@ -38,7 +39,7 @@ type Material = CalculatorPanel['materials'][number]
 type Build = NonNullable<CalculatorPanel['buildRound']>['entries'][number]
 type Input = Step['inputs'][number]
 type Holder = Step['holders'][number]
-type Uses = Step['uses']
+type Routes = Step['routes']
 type ProfessionSteps = CalculatorPanel['professions'][number]
 
 /** "Concluídos: Colapsar": finished boxes start closed (remembered apart) */
@@ -153,23 +154,54 @@ const TipTitle = ({ children }: { children: ReactNode }) => (
 )
 
 /**
- * A card's tooltip, on hover or focus: where the item goes, when more than one
- * step takes it ("Vai para"), and where they keep it: each owner (a character
- * or a claim) and each of its places, a chest by its name. A seed the harvest
- * gives back also says so, and how to get the first ones ("Semente").
+ * "≈ 15 [icon] Basic Berry → 20 [icon] Basic Fertilizer → 1× Kiln": a line
+ * breaks only between two stops, never inside a name; one stop alone is the item
+ * kept as the plan's target
+ */
+function RouteLine({ route }: { route: NonNullable<Routes>['routes'][number] }) {
+  const approx = route.approximate ? '≈ ' : ''
+  return (
+    <Flex wrap="wrap" columnGap="1.5" align="center">
+      {route.stops.map((stop, index) => (
+        <HStack key={index} gap="1" whiteSpace="nowrap">
+          {index > 0 && <Text as="span">→</Text>}
+          <Text as="span" fontWeight="semibold" fontVariantNumeric="tabular-nums">
+            {approx}
+            {formatNumber(stop.amount)}
+            {'building' in stop && '×'}
+          </Text>
+          {'item' in stop && <ItemIcon assetName={stop.item.iconAssetName} size="4" />}
+          <Text as="span">{'item' in stop ? stop.item.name : stop.building}</Text>
+        </HStack>
+      ))}
+      {route.stops.length === 1 && (
+        <Text as="span" whiteSpace="nowrap">
+          → alvo do plano
+        </Text>
+      )}
+    </Flex>
+  )
+}
+
+/**
+ * A card's tooltip, on hover or focus: each route of the item to the plan's
+ * target ("Vai para"), and where they keep it: each owner (a character or a
+ * claim) and each of its places, a chest by its name. A seed the harvest gives
+ * back also says so, and how to get the first ones ("Semente"). As wide as its
+ * longest line, up to the screen's width.
  */
 function CardTip({
   holders,
-  uses,
+  routes,
   seedLines,
   children,
 }: {
   holders: Holder[]
-  uses: Uses
+  routes: Routes
   seedLines?: string[] | null
   children: ReactNode
 }) {
-  if (!holders.length && !uses && !seedLines) return children
+  if (!holders.length && !routes && !seedLines) return children
   return (
     <Tooltip.Root openDelay={150} closeDelay={50} lazyMount unmountOnExit>
       <Tooltip.Trigger asChild>
@@ -177,7 +209,7 @@ function CardTip({
       </Tooltip.Trigger>
       <Portal>
         <Tooltip.Positioner>
-          <Tooltip.Content>
+          <Tooltip.Content maxW="calc(100vw - 2rem)">
             <Tooltip.Arrow>
               <Tooltip.ArrowTip />
             </Tooltip.Arrow>
@@ -190,13 +222,22 @@ function CardTip({
                   ))}
                 </Box>
               )}
-              {uses && (
-                <Box>
-                  <TipTitle>Vai para · {uses.total}</TipTitle>
-                  {uses.lines.map((line) => (
-                    <Text key={line}>{line}</Text>
+              {routes && (
+                <Stack gap="0.5">
+                  <TipTitle>
+                    Vai para · {routes.approximate ? '≈ ' : ''}
+                    {formatNumber(routes.total)}
+                  </TipTitle>
+                  {routes.routes.map((route, index) => (
+                    <RouteLine key={index} route={route} />
                   ))}
-                </Box>
+                  {routes.more > 0 && (
+                    <Text opacity="0.7">
+                      + {formatNumber(routes.more)}{' '}
+                      {routes.more === 1 ? 'outro caminho' : 'outros caminhos'}
+                    </Text>
+                  )}
+                </Stack>
               )}
               {holders.length > 0 && (
                 <Stack gap="1.5">
@@ -241,7 +282,7 @@ function Flow({
       {inputs.map((input, index) => (
         <Fragment key={`${input.item.id}:${index}`}>
           {index > 0 && <Muted>+</Muted>}
-          <CardTip holders={input.holders} uses={input.uses} seedLines={input.seedLines}>
+          <CardTip holders={input.holders} routes={input.routes} seedLines={input.seedLines}>
             <StepChip
               item={input.item}
               have={input.have}
@@ -288,7 +329,7 @@ function StepWhere({ step }: { step: Step }) {
 function MaterialRow({ row }: { row: Material }) {
   return (
     <Row done={row.complete}>
-      <CardTip holders={row.holders} uses={row.uses}>
+      <CardTip holders={row.holders} routes={row.routes}>
         <StepChip item={row.item} have={row.have} need={row.needed} approximate={row.approximate} />
       </CardTip>
       {!row.complete ? (
@@ -304,7 +345,7 @@ function MaterialRow({ row }: { row: Material }) {
 
 function StepRow({ step, onChoice }: { step: Step; onChoice: ResultProps['onChoice'] }) {
   const output = (
-    <CardTip holders={step.holders} uses={step.uses}>
+    <CardTip holders={step.holders} routes={step.routes}>
       <StepChip
         item={step.item}
         have={step.have}
