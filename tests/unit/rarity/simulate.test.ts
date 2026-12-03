@@ -9,8 +9,10 @@ const run = (input: Partial<SimulationInput> & Pick<SimulationInput, 'ladder' | 
   simulate({ strategy: 'final', startingScrap: [], runs: 4000, seed: 1, ...input })
 
 const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length
-const meanOf = (result: ReturnType<typeof simulate>, pick: (r: NonNullable<typeof result>['runs'][number]) => number) =>
-  mean(result!.runs.map(pick))
+const meanOf = (
+  result: ReturnType<typeof simulate>,
+  pick: (r: NonNullable<typeof result>['runs'][number]) => number
+) => mean(result!.runs.map(pick))
 
 /** No scrap at all: each chain is a coin flip, 30% × 15% for a Rare T3 */
 function withoutScrap(l: Ladder): Ladder {
@@ -30,7 +32,8 @@ describe('simulate', () => {
 
   test('Rare T3 at the final tier: 11 crafts per tier, 3.4 Recrafts at T3', () => {
     const result = run({ ladder: ladder(3), target: 2 })
-    for (const tier of [0, 1, 2]) expect(meanOf(result, (r) => r.crafts[tier])).toBeCloseTo(11, -0.5)
+    for (const tier of [0, 1, 2])
+      expect(meanOf(result, (r) => r.crafts[tier])).toBeCloseTo(11, -0.5)
     expect(meanOf(result, (r) => r.recrafts[1])).toBe(0)
     expect(meanOf(result, (r) => r.recrafts[2])).toBeCloseTo(3.4, 0)
   })
@@ -59,12 +62,17 @@ describe('simulate', () => {
 
   test('the scrap they have pays Recrafts first', () => {
     const none = meanOf(run({ ladder: ladder(3), target: 2 }), (r) => r.crafts[2])
-    const lots = meanOf(run({ ladder: ladder(3), target: 2, startingScrap: [0, 0, 10000] }), (r) => r.crafts[2])
+    const lots = meanOf(
+      run({ ladder: ladder(3), target: 2, startingScrap: [0, 0, 10000] }),
+      (r) => r.crafts[2]
+    )
     expect(lots).toBeLessThan(none / 3)
   })
 
   test('the same seed gives the same runs', () => {
-    expect(run({ ladder: ladder(3), target: 2, runs: 50 })).toEqual(run({ ladder: ladder(3), target: 2, runs: 50 }))
+    expect(run({ ladder: ladder(3), target: 2, runs: 50 })).toEqual(
+      run({ ladder: ladder(3), target: 2, runs: 50 })
+    )
   })
 
   test('too unlikely: null when over 1% of the runs go past the cap', () => {

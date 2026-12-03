@@ -1,0 +1,52 @@
+'use server'
+
+import { refresh } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { requireUser } from '@/lib/session'
+import { findPlanFor, saveErrorMessage } from '@/models/plan'
+import {
+  addRarityBatch as addBatch,
+  createRarityPlan as createPlan,
+} from '@/services/rarity/rarity_calculator'
+import { planIdSchema } from '@/validators/plan'
+import { rarityPlanSchema } from '@/validators/rarity'
+
+export interface RarityFormState {
+  error: string | null
+}
+
+/**
+ * POST /rarity/plans: "Criar plano" of a strategy: a normal plan with batch 1
+ * and the rarity goal. Opens it.
+ */
+export async function createRarityPlan(input: unknown): Promise<RarityFormState> {
+  const user = await requireUser()
+  const parsed = rarityPlanSchema.safeParse(input)
+  if (!parsed.success) return { error: parsed.error.issues[0].message }
+  const created = await createPlan(user.id, parsed.data)
+  if ('error' in created) return created
+  redirect(`/plans/${created.planId}`)
+}
+
+/**
+ * POST /plans/[id]/rarity_batches: "Mais um lote" adds the next batch of the
+ * plan's rarity goal. The owner and the accounts it was shared with can. Then
+ * the page shows it.
+ */
+export async function addRarityBatch(id: number): Promise<RarityFormState> {
+  const user = await requireUser()
+  const planId = planIdSchema.safeParse(id)
+  // Someone else's plan answers as a deleted one, like in updatePlan
+  const plan = planId.success ? await findPlanFor(planId.data, user.id) : null
+  if (!plan) return { error: 'Este plano não existe mais. Ele pode ter sido apagado.' }
+  try {
+    const error = await addBatch(plan, user.id)
+    if (error) return { error }
+  } catch (error) {
+    const message = saveErrorMessage(error)
+    if (message === null) throw error
+    return { error: message }
+  }
+  refresh()
+  return { error: null }
+}

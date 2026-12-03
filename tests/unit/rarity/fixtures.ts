@@ -10,7 +10,12 @@ export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic'] as const
 const UP = [0.3, 0.15, 0.075, 0.0375]
 const SCRAP = [3, 9, 45, 150]
 const RECRAFT = [9, 15, 45]
-const NAMES = ['Rough Woven Shorts', 'Simple Woven Shorts', 'Sturdy Woven Shorts', 'Fine Woven Shorts']
+const NAMES = [
+  'Rough Woven Shorts',
+  'Simple Woven Shorts',
+  'Sturdy Woven Shorts',
+  'Fine Woven Shorts',
+]
 const SCRAP_ITEM = (tier: number) => 900 + tier
 const SOLVENT = (tier: number) => 950 + tier
 

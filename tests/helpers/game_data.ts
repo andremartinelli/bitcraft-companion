@@ -163,7 +163,14 @@ export function withSetsAndTools(tables: Record<GameTable, RawRow[]> = fixtureTa
  * Scrap of every rarity. Pieces 9101 (T1), 9110-9111 (T2), 9120-9122 (T3).
  */
 export function withWovenShorts(tables: Record<GameTable, RawRow[]> = fixtureTables()) {
-  const item = (id: number, name: string, tier: number, rarity = 'Common', list = 0, tag = 'Cloth Clothing') => ({
+  const item = (
+    id: number,
+    name: string,
+    tier: number,
+    rarity = 'Common',
+    list = 0,
+    tag = 'Cloth Clothing'
+  ) => ({
     id,
     name,
     description: '',

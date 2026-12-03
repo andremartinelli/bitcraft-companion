@@ -61,10 +61,7 @@ export async function findLadder(itemId: number): Promise<Ladder | null> {
       where: {
         removedAt: null,
         verb: { in: VERBS },
-        OR: [
-          { inputs: { some: { item: ofFamily } } },
-          { outputs: { some: { item: ofFamily } } },
-        ],
+        OR: [{ inputs: { some: { item: ofFamily } } }, { outputs: { some: { item: ofFamily } } }],
       },
       select: { id: true, verb: true, inputs: io, outputs: io },
     }),

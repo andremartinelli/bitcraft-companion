@@ -47,7 +47,10 @@ export function addBatch(
 
   // The plan's order, then the batch's new items; a quantity a batch takes back can drop one
   const targets = [...new Set([...quantities.keys(), ...added.keys()])]
-    .map((itemId) => ({ itemId, quantity: (quantities.get(itemId) ?? 0) + (added.get(itemId) ?? 0) }))
+    .map((itemId) => ({
+      itemId,
+      quantity: (quantities.get(itemId) ?? 0) + (added.get(itemId) ?? 0),
+    }))
     .filter((t) => t.quantity > 0)
   const owned = { ...state.owned }
   for (const tier of ladder.tiers) owned[tier.pieces[0]] = 0

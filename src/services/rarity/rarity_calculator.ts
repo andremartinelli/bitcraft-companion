@@ -110,7 +110,14 @@ export type RarityPage = NonNullable<Awaited<ReturnType<typeof rarityPage>>>
 function notesFor(ladder: Ladder, report: StrategyReport, target: number, batch: number) {
   const { name } = ladder.tiers.at(-1)!
   const { length } = report.batches
-  const line = goalLine(name, target, report.strategy, batch, length, report.batches[batch - 1].chance)
+  const line = goalLine(
+    name,
+    target,
+    report.strategy,
+    batch,
+    length,
+    report.batches[batch - 1].chance
+  )
   const steps = report.howTo.map((step, index) => `${index + 1}. ${step}`)
   return { line, notes: [line, 'Como fazer:', ...steps].join('\n') }
 }

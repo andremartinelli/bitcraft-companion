@@ -94,7 +94,10 @@ export function buildLadder(rows: LadderRows): Ladder | null {
     for (const item of own.filter((i) => i.list === null)) {
       const rank = rarityIndex(item.rarity)
       if (rank < 0) continue
-      if (pieces[rank] === undefined || (usedAsInput.has(item.id) && !usedAsInput.has(pieces[rank])))
+      if (
+        pieces[rank] === undefined ||
+        (usedAsInput.has(item.id) && !usedAsInput.has(pieces[rank]))
+      )
         pieces[rank] = item.id
     }
     const cap = pieces.length - 1

@@ -88,7 +88,9 @@ export function simulate(input: SimulationInput): Simulation | null {
   const tiers = ladder.tiers
   const top = tiers.length - 1
   const solventIds = [
-    ...new Set(tiers.flatMap((t) => t.recraft.flatMap((r) => r?.solvents.map((s) => s.itemId) ?? []))),
+    ...new Set(
+      tiers.flatMap((t) => t.recraft.flatMap((r) => r?.solvents.map((s) => s.itemId) ?? []))
+    ),
   ]
   const solventIndex = new Map(solventIds.map((id, index) => [id, index]))
   const needed = tiers.map((tier, index) =>
@@ -146,7 +148,8 @@ export function simulate(input: SimulationInput): Simulation | null {
           scrap[tier] -= recraft.scrap
           result.scrapSpent[tier] += recraft.scrap
           result.recrafts[tier]++
-          for (const s of recraft.solvents) result.solvents[solventIndex.get(s.itemId)!] += s.quantity
+          for (const s of recraft.solvents)
+            result.solvents[solventIndex.get(s.itemId)!] += s.quantity
           kept[tier] = -1
           done = land(tier, random() < recraft.up ? keptRarity + 1 : keptRarity)
           acted = true

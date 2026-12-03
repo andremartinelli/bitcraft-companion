@@ -77,6 +77,10 @@ The app reads BitJita in three ways, and never on a timer (the Neon database sle
 
 Only one sync runs at a time. If BitJita fails, the previous data stays, and the page says who was not read.
 
+## Rarity
+
+The **Raridade** page (`/rarity`, also "Calcular raridade" on an equipment item's page) answers how much to make to get a piece at a rarity (a Rare Sturdy Woven Shorts, for example) with the chance you choose: 50, 75, 90, 95 or 99%, never 100%. Each craft of a tier rolls the rarity of the piece it takes, or one above; Recraft rolls it again for scrap and a Reforging Solvent, and Scrap turns failures into scrap. The page simulates two strategies side by side, with the game data's chances, yields and costs: "Só no tier final" (every piece goes up; keep, scrap and Recraft only at the target tier) and "Degrau por degrau" (only pieces at the step's rarity go up). Each shows batches by chance step (crafts, Recrafts with their solvents, Scraps), the average and the raw materials, and the scrap your character and counted claims have counts first. "Criar plano" makes a normal plan with batch 1; "Mais um lote" on the plan adds the next one, from the same simulation.
+
 ## Tasks
 
 The **Tasks** page (`/tasks`) lists the travelers' tasks (not quests). On top, the tasks your character has now, read from BitJita with the inventory. Below, every task of your tier with each traveler, from the game data: the tier is the one your quests unlocked with that traveler (for Heimlich, "The Best Ingredients (I)" unlocks T2, "(II)" T3 and so on; without them, T1). Ramparte has no tiers: each creature's tasks take its own quest, so his go by your level. Travelers sometimes give tasks of lower tiers, too. Each item shows how many you have and how many are missing. The **Inventários** menu at the top picks what counts there, saved for your account: your character and your ticked claims (each can be left out), and the characters of people of your groups you tick (only their character, not their claims).

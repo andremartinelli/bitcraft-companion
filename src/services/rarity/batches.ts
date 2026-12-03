@@ -50,10 +50,9 @@ export function batchesFor(simulation: Simulation, chance: number): Batch[] {
     ])
   ) as Record<(typeof KEYS)[number], number[][]>
   const at = (level: number) =>
-    Object.fromEntries(KEYS.map((key) => [key, sorted[key].map((values) => values[level])])) as Omit<
-      Batch,
-      'chance'
-    >
+    Object.fromEntries(
+      KEYS.map((key) => [key, sorted[key].map((values) => values[level])])
+    ) as Omit<Batch, 'chance'>
 
   return CHANCE_STEPS.filter((step) => step <= chance).map((step) => {
     // The joint share only grows with the level: the lowest level that reaches the step

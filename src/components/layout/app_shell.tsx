@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import {
   LuBookOpen,
   LuCalculator,
+  LuDices,
   LuClipboardList,
   LuLogOut,
   LuPackage,
@@ -22,6 +23,7 @@ const NAV = [
   { label: 'Planos', href: '/plans', icon: LuClipboardList },
   { label: 'Receitas', href: '/recipes', icon: LuBookOpen },
   { label: 'Calculadora', href: '/calculator', icon: LuCalculator },
+  { label: 'Raridade', href: '/rarity', icon: LuDices },
   { label: 'Inventário', href: '/inventory', icon: LuPackage },
   { label: 'Tasks', href: '/tasks', icon: LuScrollText },
 ]
