@@ -7,7 +7,7 @@ import {
   type RarityGoal,
 } from '@/models/plan_rarity_goal'
 import { findLadder } from '@/models/rarity_ladder'
-import { chanceLines } from '@/services/rarity/chance_text'
+import { chanceLines, introPieceChance, type Noun } from '@/services/rarity/chance_text'
 import type { RungInput } from '@/services/rarity/rung_view'
 import { withRecipeChoices } from '@/models/user_recipe_choice'
 import { calculate } from '@/services/calculator/calculate'
@@ -207,6 +207,9 @@ async function itemIdsOf(subject: RaritySubject) {
   return (await new QuickPlans().items(key, tier, style)).map((item) => item.id)
 }
 
+const nounOf = (subject: RaritySubject): Noun =>
+  'set' in subject && subject.set.key === 'tools' ? 'ferramenta' : 'peça'
+
 /** "Ferramentas T3", or the piece's name */
 function subjectName(subject: RaritySubject, ladders: Ladder[]) {
   return 'set' in subject
@@ -344,6 +347,19 @@ export async function rarityPage(
       .filter((id): id is number => id !== null && (totals.get(id) ?? 0) > 0)
       .map((id) => ({ name: itemNames[id], quantity: totals.get(id)! })),
     scope,
+    chanceLines: chanceLines({
+      steps: CHANCE_STEPS.filter((step) => step <= chance),
+      pieces: ladders.length,
+      noun: nounOf(subject),
+      rarity: target,
+      pieceName: subjectName(subject, ladders),
+    }),
+    introPieceChance: introPieceChance({
+      chance,
+      pieces: ladders.length,
+      noun: nounOf(subject),
+      rarity: target,
+    }),
     // The pieces' ladders stay on the server
     strategies: strategies.map((s, index) => ({
       strategy: s.strategy,
@@ -385,11 +401,10 @@ export async function createRarityPlan(
   const { state, errors } = validateState(stateWith(report.pieces, (r) => r.batches[0]))
   if (errors.length) return { error: errors.join(' ') }
   const name = subjectName(input.subject, found.ladders)
-  const steps = report.howTo.map((step, index) => `${index + 1}. ${step}`)
   const set = 'set' in input.subject ? input.subject.set : null
   const plan = await insertPlan({
     name: `${name} (${rarityName(input.rarity)})`,
-    notes: [lineOf(name, report, input.rarity, 1), 'Como fazer:', ...steps].join('\n'),
+    notes: lineOf(name, report, input.rarity, 1),
     state,
     userId,
     rarityGoal: {
@@ -496,8 +511,13 @@ export async function rarityGoalSummary(planId: number) {
   const waiting = goal.pieces.filter((p) => !p.done && p.batches < steps.length)
   const open = goal.pieces.filter((p) => !p.done)
   const noun = goal.quickPlan === 'tools' ? 'ferramenta' : 'peça'
-  const [rungs, undo] = await Promise.all([rungsOf(goal, noun), lastRarityBatch(planId)])
+  const [rungs, undo, first] = await Promise.all([
+    rungsOf(goal, noun),
+    lastRarityBatch(planId),
+    findLadder(goal.pieces[0].itemId),
+  ])
   return {
+    howTo: first ? howTo(first, goal.rarity, goal.strategy) : [],
     chance: {
       lines: chanceLines({
         steps,

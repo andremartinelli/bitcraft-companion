@@ -92,16 +92,22 @@ const KEEP_AND_RECRAFT =
 const material = (tier: Ladder['tiers'][number]) => tier.name.split(' ')[0]
 
 /** The rarity a piece of this tier needs to go up (the target, or the most the tier can give) */
-const neededAt = (ladder: Ladder, index: number, target: number) => Math.min(target, ladder.tiers[index].cap)
+const neededAt = (ladder: Ladder, index: number, target: number) =>
+  Math.min(target, ladder.tiers[index].cap)
 
 /** What differs at this rung, without the keep/scrap/Recraft line */
 function rungBody(ladder: Ladder, index: number, target: number, strategy: Strategy): string[] {
   const below = material(ladder.tiers[Math.max(index - 1, 0)])
-  if (index === 0) return [`Fabrique. No T${ladder.tiers[0].tier} toda peça sai Comum: todas sobem para o degrau 2.`]
+  if (index === 0)
+    return [
+      `Fabrique. No T${ladder.tiers[0].tier} toda peça sai Comum: todas sobem para o degrau 2.`,
+    ]
   if (index < ladder.tiers.length - 1) {
     return strategy === 'final'
       ? [`Fabrique a partir das ${below}. Todas sobem, qualquer raridade: não desmanche aqui.`]
-      : [`Fabrique a partir das ${below}. Só sobe a que sair ${rarityFeminine(neededAt(ladder, index, target), false)}.`]
+      : [
+          `Fabrique a partir das ${below}. Só sobe a que sair ${rarityFeminine(neededAt(ladder, index, target), false)}.`,
+        ]
   }
   const from =
     strategy === 'final'
@@ -111,7 +117,12 @@ function rungBody(ladder: Ladder, index: number, target: number, strategy: Strat
 }
 
 /** The rule lines of the rung at ladder.tiers[index] */
-export function rungRule(ladder: Ladder, index: number, target: number, strategy: Strategy): string[] {
+export function rungRule(
+  ladder: Ladder,
+  index: number,
+  target: number,
+  strategy: Strategy
+): string[] {
   const keeps = index === ladder.tiers.length - 1 || (index > 0 && strategy === 'ladder')
   return [...rungBody(ladder, index, target, strategy), ...(keeps ? [KEEP_AND_RECRAFT] : [])]
 }
@@ -120,7 +131,10 @@ export function rungRule(ladder: Ladder, index: number, target: number, strategy
 export function howTo(ladder: Ladder, target: number, strategy: Strategy): string[] {
   return [
     ...ladder.tiers.flatMap((_, index) => rungBody(ladder, index, target, strategy)),
-    KEEP_AND_RECRAFT,
+    // No "Das outras:" here: nothing before it says which ones
+    'Em cada degrau, das peças que não sobem: guarde a melhor e desmanche o resto (Scrap, na Scrap Bench). ' +
+      'Quando a sucata pagar, faça Recraft da guardada (sucata + Reforging Solvent); se falhar, ela volta igual. ' +
+      'Se sair uma melhor que a guardada, ela passa a ser a guardada.',
     'Acabou o lote sem ela? Use "Mais um lote" no plano.',
   ]
 }

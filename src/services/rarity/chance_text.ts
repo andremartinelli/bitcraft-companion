@@ -2,11 +2,13 @@
 
 const FEMININE = ['Comum', 'Incomum', 'Rara', 'Épica', 'Lendária', 'Mítica'] // index: RARITIES
 
-export const rarityFeminine = (rarity: number, plural: boolean) => plural ? FEMININE[rarity].replace(/m$/, 'n') + 's' : FEMININE[rarity]
+export const rarityFeminine = (rarity: number, plural: boolean) =>
+  plural ? FEMININE[rarity].replace(/m$/, 'n') + 's' : FEMININE[rarity]
 
 const SUPERSCRIPT = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 const superscript = (n: number) => [...String(n)].map((d) => SUPERSCRIPT[Number(d)]).join('')
-const fmt = (n: number, d: number) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n)
+const fmt = (n: number, d: number) =>
+  new Intl.NumberFormat('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n)
 
 /** Chance (percent) each piece needs so that all `pieces` come out with `step` percent. */
 export const pieceChance = (step: number, pieces: number) => 100 * (step / 100) ** (1 / pieces)
@@ -15,7 +17,10 @@ export const pieceChance = (step: number, pieces: number) => 100 * (step / 100) 
 function parts(step: number, pieces: number) {
   const p = pieceChance(step, pieces)
   const d = p < 99 ? 0 : p.toFixed(1) === '100.0' ? 2 : 1
-  return { percent: `${fmt(p, d)}%`, power: `(${fmt(p / 100, d + 3)}${superscript(pieces)} ≈ ${step}%)` }
+  return {
+    percent: `${fmt(p, d)}%`,
+    power: `(${fmt(p / 100, d + 3)}${superscript(pieces)} ≈ ${step}%)`,
+  }
 }
 
 export function pieceChanceText(step: number, pieces: number) {
@@ -23,19 +28,31 @@ export function pieceChanceText(step: number, pieces: number) {
   return `cerca de ${percent} ${power}`
 }
 
-type Noun = 'ferramenta' | 'peça'
+export type Noun = 'ferramenta' | 'peça'
 
-export function chanceLines(input: { steps: number[]; pieces: number; noun: Noun; rarity: number; pieceName: string }) {
+export function chanceLines(input: {
+  steps: number[]
+  pieces: number
+  noun: Noun
+  rarity: number
+  pieceName: string
+}) {
   const { steps, pieces, noun, rarity, pieceName } = input
   return steps.map((step, i) => {
     const head = i === 0 ? 'Depois do lote 1' : `Depois dos ${i + 1} lotes`
-    if (pieces === 1) return `${head}: ${step}% de chance de a ${pieceName} sair ${rarityFeminine(rarity, false)}.`
+    if (pieces === 1)
+      return `${head}: ${step}% de chance de a ${pieceName} sair ${rarityFeminine(rarity, false)}.`
     const all = `${step}% de chance de as ${pieces}${i === 0 ? ` ${noun}s` : ''} saírem ${rarityFeminine(rarity, true)}`
     return `${head}: ${all}. Cada ${i === 0 ? noun : 'uma'} sozinha tem ${pieceChanceText(step, pieces)}.`
   })
 }
 
-export function introPieceChance(input: { chance: number; pieces: number; noun: Noun; rarity: number }) {
+export function introPieceChance(input: {
+  chance: number
+  pieces: number
+  noun: Noun
+  rarity: number
+}) {
   if (input.pieces === 1) return null
   const { percent, power } = parts(input.chance, input.pieces)
   return `Para isso, cada ${input.noun} sozinha precisa sair ${rarityFeminine(input.rarity, false)} com cerca de ${percent} de chance ${power}.`

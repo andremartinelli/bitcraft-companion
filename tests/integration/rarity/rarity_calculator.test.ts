@@ -64,8 +64,10 @@ describe('rarity calculator', () => {
 
     const plan = (await findPlan(created.planId))!
     expect(plan.name).toBe('Sturdy Woven Shorts (Raro)')
-    expect(plan.notes).toContain('lote 1 de 3 (até 50%)')
-    expect(plan.notes).toContain('Como fazer:')
+    // The how-to lives in the plan's panel, not in the notes
+    expect(plan.notes).toBe(
+      'Raridade: Sturdy Woven Shorts (Raro), só no tier final, lote 1 de 3 (até 50%).'
+    )
     const first = await targetsOf(plan.id)
     // Final tier: only the Sturdy piece, and the T3 solvents for the Recrafts; never scrap
     expect(first[0]).toMatch(/^9120x\d+$/)
