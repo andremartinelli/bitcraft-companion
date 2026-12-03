@@ -274,3 +274,62 @@ describe('seeds the harvest gives back', () => {
     ])
   })
 })
+
+describe('seeds an ingredient takes, multiplied on the farm (farmSeeds)', () => {
+  const catalyst = (extra: Partial<ReturnType<typeof emptyState>> = {}) => ({
+    ...emptyState(),
+    targets: [{ itemId: CATALYST, quantity: 1 }],
+    ...extra,
+  })
+
+  test('the farm seeds: replanted seeds, with what one planting adds', () => {
+    expect(graph.farmSeed(B_SEED)).toEqual({
+      plantId: B_PLANT,
+      recipeId: 76,
+      perPlant: 1.6,
+      gain: expect.closeTo(0.6),
+    })
+    expect(graph.farmSeed(WILD)).toBeNull()
+    expect(graph.farmSeed(B_PLANT)).toBeNull()
+  })
+
+  test('a raw material: no Upgrade, no planting of wild seeds', () => {
+    const result = plan(graph, catalyst(), { farmSeeds: true })
+    expect(result.steps.map((s) => s.recipeId)).toEqual([80])
+    const seed = nodes(result.trees).find((n) => n.itemId === B_SEED)!
+    expect([seed.reason, seed.missing, seed.children]).toEqual(['farmed', 10, []])
+    expect(result.materials.map((m) => [m.itemId, m.missing])).toEqual([[B_SEED, 10]])
+  })
+
+  test('"Outras fontes" says how to multiply them and how many plantings', () => {
+    const state = catalyst()
+    const panel = present(graph, state, plan(graph, state, { farmSeeds: true }))
+    expect(panel.otherSources?.entries.map((m) => [m.item.name, m.purchaseLabel])).toEqual([
+      ['Basic Wispweave Seeds', 'multiplique na fazenda'],
+    ])
+    expect(panel.otherSources!.entries[0].seedLines).toEqual([
+      'Multiplique na fazenda, fora do plano: plante e replante',
+      'Volta na colheita: cada Basic Wispweave Plant dá ≈ 1,6',
+      '10 sementes ≈ 17 plantios (cada um: 1 Fertilizer)',
+      'Sem nenhuma: Grow Basic Wispweave Plant (3 Wild Fiberplant Seeds + 1 Fertilizer)',
+    ])
+  })
+
+  test('seeds they have count, and a recipe chosen for the seeds is followed', () => {
+    const owned = plan(graph, catalyst({ owned: { [B_SEED]: 10 } }), { farmSeeds: true })
+    expect(owned.materials).toEqual([expect.objectContaining({ itemId: B_SEED, missing: 0 })])
+    const chosen = plan(graph, catalyst({ choices: { [B_SEED]: 78 } }), { farmSeeds: true })
+    expect(chosen.steps.map((s) => s.recipeId)).toContain(78)
+  })
+
+  test('seeds as the target are still made: the Upgrade takes the tier below', () => {
+    const state = {
+      ...emptyState(),
+      targets: [{ itemId: S_SEED, quantity: 1 }],
+      choices: { [S_SEED]: 4936 },
+    }
+    const result = plan(graph, state, { farmSeeds: true })
+    expect(nodes(result.trees).some((n) => n.reason === 'farmed')).toBe(false)
+    expect(result.steps.map((s) => s.recipeId)).toContain(4936)
+  })
+})

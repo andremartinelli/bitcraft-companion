@@ -103,6 +103,7 @@ const REASONS: Record<NodeReason, string> = {
   cycle: 'ciclo: tratado como matéria-prima',
   depth: 'cadeia longa demais: parou aqui',
   replanted: 'volta na colheita',
+  farmed: 'multiplicar na fazenda',
 }
 
 const unknownItem = (id: number): GraphItem => ({
@@ -355,42 +356,6 @@ export function present(
       return later > 0 && haveOf(i.itemId) < i.quantity * times + later - EPSILON
     })
 
-  const materials = result.materials.map((material) => {
-    const approx = material.approximate ? '≈ ' : ''
-    const offer = graph.purchases.get(material.itemId)
-    // Bought whole: 15 Aidunno take 2 purchases of 10
-    const purchases =
-      offer && material.missing > EPSILON
-        ? Math.ceil(material.missing / offer.quantity - EPSILON)
-        : 0
-    const cost = offer ? purchases * offer.price : 0
-    // Hex Coin is money, next to its total, even though a gathering gives some
-    const otherSource = !graph.gatherers.has(material.itemId) || material.itemId === graph.hexCoinId
-    return {
-      ...material,
-      item: item(material.itemId),
-      complete: material.missing <= EPSILON,
-      /** All they have of it, even more than the plan takes: "900/600" */
-      have: haveOf(material.itemId),
-      /** Who has it and in which places, and where it goes: the card's tooltip */
-      holders: whoHas(material.itemId),
-      routes: routesOf(material.itemId),
-      /** No gathering gives it: bought, dropped, a quest... ("Outras fontes") */
-      otherSource,
-      /** Hex Coin to buy what is missing, at the cheapest traveler; 0 when it isn't sold */
-      cost,
-      /** "Rumbagh: 10 Hex Coin cada → 150 Hex Coin"; null when there is nothing to say */
-      purchaseLabel: offer
-        ? `${offerLabel(offer)}${cost ? ` → ${approx}${numberFormat.format(cost)} Hex Coin` : ''}`
-        : otherSource && material.itemId !== graph.hexCoinId
-          ? 'não se compra com Hex Coin'
-          : null,
-    }
-  })
-  /** Gathered in the world, round 1; the rest goes in "Outras fontes", at the top */
-  const gathered = materials.filter((m) => !m.otherSource)
-  const otherRows = materials.filter((m) => m.otherSource)
-
   /** "5 Simple Wispweave Seeds + 2 Infused Fertilizer" */
   const inputsLabelOf = (recipe: GraphRecipe) =>
     recipe.inputs
@@ -413,6 +378,73 @@ export function present(
       ...(recipe ? [`Sem nenhuma: ${recipe.name} (${inputsLabelOf(recipe)})`] : []),
     ]
   }
+
+  /**
+   * A seed multiplied on the farm, out of the plan (decided 2026-12-03): how,
+   * and how many plantings make what is missing, each adding `gain` seeds
+   */
+  const farmLines = (seedId: number, missing: number, approximate: boolean) => {
+    const farm = graph.farmSeed(seedId)
+    if (!farm) return null
+    const others = (graph.recipes.get(farm.recipeId)?.inputs ?? []).filter(
+      (i) => i.itemId !== seedId
+    )
+    const each = others.length
+      ? ` (cada um: ${others.map((i) => `${numberFormat.format(i.quantity)} ${item(i.itemId).name}`).join(' + ')})`
+      : ''
+    const [back, ...start] = seedLines(seedId, farm.plantId, farm.perPlant)
+    return [
+      'Multiplique na fazenda, fora do plano: plante e replante',
+      back,
+      ...(missing > EPSILON && farm.gain > 0
+        ? [
+            `${amountOf(missing, approximate)} sementes ≈ ${numberFormat.format(wholeCrafts(missing / farm.gain))} plantios${each}`,
+          ]
+        : []),
+      ...start,
+    ]
+  }
+
+  const materials = result.materials.map((material) => {
+    const approx = material.approximate ? '≈ ' : ''
+    const offer = graph.purchases.get(material.itemId)
+    // Bought whole: 15 Aidunno take 2 purchases of 10
+    const purchases =
+      offer && material.missing > EPSILON
+        ? Math.ceil(material.missing / offer.quantity - EPSILON)
+        : 0
+    const cost = offer ? purchases * offer.price : 0
+    // Hex Coin is money, next to its total, even though a gathering gives some
+    const otherSource = !graph.gatherers.has(material.itemId) || material.itemId === graph.hexCoinId
+    const farmTip = farmLines(material.itemId, material.missing, material.approximate)
+    return {
+      ...material,
+      item: item(material.itemId),
+      complete: material.missing <= EPSILON,
+      /** All they have of it, even more than the plan takes: "900/600" */
+      have: haveOf(material.itemId),
+      /** Who has it and in which places, and where it goes: the card's tooltip */
+      holders: whoHas(material.itemId),
+      routes: routesOf(material.itemId),
+      /** A seed multiplied on the farm: how, in its tooltip */
+      seedLines: farmTip,
+      /** No gathering gives it: bought, dropped, a quest... ("Outras fontes") */
+      otherSource,
+      /** Hex Coin to buy what is missing, at the cheapest traveler; 0 when it isn't sold */
+      cost,
+      /** "Rumbagh: 10 Hex Coin cada → 150 Hex Coin"; null when there is nothing to say */
+      purchaseLabel: offer
+        ? `${offerLabel(offer)}${cost ? ` → ${approx}${numberFormat.format(cost)} Hex Coin` : ''}`
+        : farmTip
+          ? 'multiplique na fazenda'
+          : otherSource && material.itemId !== graph.hexCoinId
+            ? 'não se compra com Hex Coin'
+            : null,
+    }
+  })
+  /** Gathered in the world, round 1; the rest goes in "Outras fontes", at the top */
+  const gathered = materials.filter((m) => !m.otherSource)
+  const otherRows = materials.filter((m) => m.otherSource)
 
   /**
    * What all the crafts of a step (or a building) take, and all they have of

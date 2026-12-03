@@ -43,6 +43,10 @@ export const signupSchema = z
     path: ['passwordConfirmation'],
   })
 
+/** Where the seeds an ingredient takes come from (users.ingredient_seeds) */
+export const INGREDIENT_SEEDS_MODES = ['farm', 'upgrade'] as const
+export const ingredientSeedsSchema = z.enum(INGREDIENT_SEEDS_MODES)
+
 /** The login form. Only the format here: whether it is right is the login's business */
 export const loginSchema = z.object({
   email: email(),

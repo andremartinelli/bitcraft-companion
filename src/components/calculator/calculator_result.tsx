@@ -193,7 +193,8 @@ function RouteLine({ route }: { route: NonNullable<Routes>['routes'][number] }) 
  * A card's tooltip, on hover or focus: each route of the item to the plan's
  * target ("Vai para"), and where they keep it: each owner (a character or a
  * claim) and each of its places, a chest by its name. A seed the harvest gives
- * back also says so, and how to get the first ones ("Semente"). As wide as its
+ * back also says so, and how to get the first ones ("Semente"); a seed
+ * multiplied on the farm, how and how many plantings. As wide as its
  * longest line, up to the screen's width.
  */
 function CardTip({
@@ -335,7 +336,7 @@ function StepWhere({ step }: { step: Step }) {
 function MaterialRow({ row }: { row: Material }) {
   return (
     <Row done={row.complete}>
-      <CardTip holders={row.holders} routes={row.routes}>
+      <CardTip holders={row.holders} routes={row.routes} seedLines={row.seedLines}>
         <StepChip item={row.item} have={row.have} need={row.needed} approximate={row.approximate} />
       </CardTip>
       {!row.complete ? (

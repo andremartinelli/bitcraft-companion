@@ -26,6 +26,18 @@ export type NodeReason =
   | 'depth'
   /** A seed the harvest gives back: planted, never made nor gathered (RecipeGraph.replantedSeed) */
   | 'replanted'
+  /** A seed an ingredient takes, multiplied on the farm out of the plan (PlanOptions.farmSeeds) */
+  | 'farmed'
+
+/** How the account looking wants the plan made */
+export interface PlanOptions {
+  /**
+   * The seeds an ingredient takes (10 for a Chemical Catalyst) are a raw
+   * material, multiplied on the farm, instead of made by the Upgrade down to
+   * T1 (users.ingredient_seeds, decided 2026-12-03)
+   */
+  farmSeeds?: boolean
+}
 
 export interface PlanNode {
   itemId: number
@@ -188,7 +200,11 @@ export function previousTierInput(
     : null
 }
 
-export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
+export function plan(
+  graph: RecipeGraph,
+  state: CalculatorState,
+  options: PlanOptions = {}
+): PlanResult {
   const warnings: string[] = []
   const pool = new Map<number, number>(
     Object.entries(state.owned).map(([itemId, quantity]) => [Number(itemId), quantity])
@@ -368,6 +384,17 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
       node.reason = missing <= EPSILON ? 'owned' : 'replanted'
       return node
     }
+    // A seed an ingredient takes: multiplied on the farm (unless a recipe was chosen for
+    // it). A seed the Upgrade takes is still made: the target is the seeds themselves
+    if (
+      options.farmSeeds &&
+      parentId !== null &&
+      state.choices[itemId] === undefined &&
+      graph.farmSeed(itemId) &&
+      !graph.farmSeed(parentId)
+    ) {
+      return leaf(missing <= EPSILON ? 'owned' : 'farmed')
+    }
     if (missing <= EPSILON) {
       node.reason = 'owned'
       // What they have still shows, complete: a raw material in "Coletar",
@@ -396,8 +423,8 @@ export function plan(graph: RecipeGraph, state: CalculatorState): PlanResult {
     }
 
     // Its seeds are made above, from its harvest (Basic Wispweave Seeds for a
-    // Chemical Catalyst): they don't come back, so without a choice it grows
-    // from another planting (3 Wild Fiberplant Seeds), as before 2026-11-30
+    // Chemical Catalyst, made by the Upgrade): they don't come back, so without
+    // a choice it grows from another planting (3 Wild Fiberplant Seeds)
     let { producer } = picked
     const looped = graph.replantedSeed(producer.recipeId, itemId)?.itemId
     if (looped !== undefined && path.has(looped) && state.choices[itemId] === undefined) {
