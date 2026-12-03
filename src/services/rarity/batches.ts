@@ -40,7 +40,12 @@ export function jointChance(simulation: Simulation, batch: Pick<Batch, 'crafts' 
   return simulation.runs.filter((run) => fits(run, batch)).length / simulation.runs.length
 }
 
-export function batchesFor(simulation: Simulation, chance: number): Batch[] {
+/**
+ * For a set of `pieces` crafted apart, a step's chance is for all of them:
+ * each piece needs step^(1/pieces) (90% for 12 tools: 99.1% each). Null when
+ * some step can't be reached: the runs past the action cap are too many.
+ */
+export function batchesFor(simulation: Simulation, chance: number, pieces = 1): Batch[] | null {
   const { runs } = simulation
   // Each dimension sorted, to read its quantile at a level (an index)
   const sorted = Object.fromEntries(
@@ -54,17 +59,21 @@ export function batchesFor(simulation: Simulation, chance: number): Batch[] {
       KEYS.map((key) => [key, sorted[key].map((values) => values[level])])
     ) as Omit<Batch, 'chance'>
 
-  return CHANCE_STEPS.filter((step) => step <= chance).map((step) => {
+  const batches: Batch[] = []
+  for (const step of CHANCE_STEPS.filter((s) => s <= chance)) {
+    const needed = (step / 100) ** (1 / pieces)
     // The joint share only grows with the level: the lowest level that reaches the step
     let low = 0
     let high = runs.length - 1
     while (low < high) {
       const middle = Math.floor((low + high) / 2)
-      if (jointChance(simulation, at(middle)) >= step / 100) high = middle
+      if (jointChance(simulation, at(middle)) >= needed) high = middle
       else low = middle + 1
     }
-    return { chance: step, ...at(low) }
-  })
+    if (jointChance(simulation, at(low)) < needed) return null
+    batches.push({ chance: step, ...at(low) })
+  }
+  return batches
 }
 
 /** The average of each quantity over the runs */

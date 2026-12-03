@@ -3,49 +3,78 @@ import { writePlanState } from '@/models/plan'
 import type { CalculatorState } from '@/services/calculator/production_planner'
 
 /**
- * The rarity goal of a plan made on /rarity (plan_rarity_goals): the piece,
- * rarity, strategy and chance, the scrap they had when it was created and how
- * many batches the plan already has. "Mais um lote" simulates it again from
- * this, so every batch comes from the same run. Created with the plan
- * (models/plan insertPlan).
+ * The rarity goal of a plan made on /rarity (plan_rarity_goals): rarity,
+ * strategy and chance, the quick plan when it is a set, and one row per piece
+ * (plan_rarity_pieces) with the scrap it counted when the plan was created,
+ * its batches and whether it already came out. "Mais um lote" simulates it
+ * again from this, so every batch comes from the same run. Created with the
+ * plan (models/plan insertPlan).
  */
 
 export function findRarityGoal(planId: number) {
   return db.planRarityGoal.findUnique({
     where: { planId },
     select: {
-      itemId: true,
       rarity: true,
       strategy: true,
       chance: true,
-      startingScrap: true,
-      batches: true,
-      item: { select: { name: true } },
+      quickPlan: true,
+      quickPlanTier: true,
+      quickPlanStyle: true,
+      pieces: {
+        orderBy: { itemId: 'asc' },
+        select: {
+          itemId: true,
+          startingScrap: true,
+          batches: true,
+          done: true,
+          item: { select: { name: true } },
+        },
+      },
     },
   })
 }
 
 export type RarityGoal = NonNullable<Awaited<ReturnType<typeof findRarityGoal>>>
 
+/** A save that lost the race: rolls the transaction back */
+class BatchTaken extends Error {}
+
 /**
- * Saves the plan with one more batch, in one transaction, only when it still
- * has `batches` of them: a double click adds one. False when another batch got
- * in first. Throws P2025 when the plan is gone.
+ * Saves the plan with one more batch of these pieces, in one transaction, only
+ * when each still has the batches given and isn't done: a double click adds
+ * one. False when another batch got in first. Throws P2025 when the plan is gone.
  */
-export function saveRarityBatch(
+export async function saveRarityBatch(
   planId: number,
-  batches: number,
+  pieces: { itemId: number; batches: number }[],
   state: CalculatorState,
   userId: number | null,
   notes?: string
 ) {
-  return db.$transaction(async (tx) => {
-    const { count } = await tx.planRarityGoal.updateMany({
-      where: { planId, batches },
-      data: { batches: batches + 1 },
+  try {
+    await db.$transaction(async (tx) => {
+      for (const { itemId, batches } of pieces) {
+        const { count } = await tx.planRarityPiece.updateMany({
+          where: { planId, itemId, batches, done: false },
+          data: { batches: batches + 1 },
+        })
+        if (!count) throw new BatchTaken()
+      }
+      await writePlanState(tx, planId, state, userId, notes)
     })
-    if (!count) return false
-    await writePlanState(tx, planId, state, userId, notes)
     return true
+  } catch (error) {
+    if (error instanceof BatchTaken) return false
+    throw error
+  }
+}
+
+/** "Já saiu": the piece came out (or not); false when the plan has no such piece */
+export async function setRarityPieceDone(planId: number, itemId: number, done: boolean) {
+  const { count } = await db.planRarityPiece.updateMany({
+    where: { planId, itemId },
+    data: { done },
   })
+  return count > 0
 }

@@ -4,10 +4,13 @@ import { SyncControls } from '@/components/inventory/sync_controls'
 import { PageHeader } from '@/components/layout/page_header'
 import { RarityCalculator } from '@/components/rarity/rarity_calculator'
 import { RaritySearch } from '@/components/rarity/rarity_search'
+import { RaritySetPicker, type RaritySetOption } from '@/components/rarity/rarity_set_picker'
 import { requireUser } from '@/lib/session'
 import { searchRarityItems } from '@/models/rarity_ladder'
 import { inventoryFreshness } from '@/services/game_sync/stale_sync'
-import { rarityPage } from '@/services/rarity/rarity_calculator'
+import { METAL_STYLES, quickPlanCatalog } from '@/services/plans/quick_plans'
+import { RARITY_SETS } from '@/services/rarity/plan_state'
+import { rarityPage, type RaritySubject } from '@/services/rarity/rarity_calculator'
 import { DEFAULT_CHANCE, rarityQuerySchema } from '@/validators/rarity'
 import { parseSearchParams, type SearchParams } from '@/validators/search_params'
 
@@ -15,7 +18,7 @@ export const metadata: Metadata = { title: 'Raridade' }
 
 /**
  * GET /rarity?item=&rarity=&chance=: how much to make to get an equipment
- * piece at a rarity, with the chance chosen, under the two strategies, batch
+ * piece (or, with set=&tier=&style=, every piece of a quick plan) at a rarity, with the chance chosen, under the two strategies, batch
  * by batch. The scrap the account's character and counted claims have counts
  * first. "Criar plano" makes a plan of a strategy's first batch.
  */
@@ -27,11 +30,30 @@ export default async function RarityPage({
   const user = await requireUser()
   const query = parseSearchParams(rarityQuerySchema, await searchParams)
   const chance = query.chance ?? DEFAULT_CHANCE
-  const [items, page] = await Promise.all([
+  const style = query.style ?? METAL_STYLES[0]
+  const subject: RaritySubject | null =
+    query.set && query.tier
+      ? { set: { key: query.set, tier: query.tier, style } }
+      : query.item
+        ? { itemId: query.item }
+        : null
+  const [items, catalog, page] = await Promise.all([
     searchRarityItems(query.q),
+    quickPlanCatalog(),
     // No rarity asked: the highest the item's tier allows
-    query.item ? rarityPage(user.id, query.item, query.rarity ?? 0, chance) : null,
+    subject ? rarityPage(user.id, subject, query.rarity ?? 0, chance) : null,
   ])
+  // The sets and tools of "Planos rápidos", from T2: a T1 piece has no rarity
+  const sets: RaritySetOption[] = catalog
+    .filter((entry) => (RARITY_SETS as readonly string[]).includes(entry.key))
+    .flatMap((entry) =>
+      (entry.styles ?? [null]).map((s) => ({
+        value: s ? `${entry.key}:${s}` : entry.key,
+        label: s ? `${entry.label} · ${s}` : entry.label,
+        tiers: entry.tiers.filter((t) => t.tier >= 2).map(({ tier, label }) => ({ tier, label })),
+      }))
+    )
+    .filter((option) => option.tiers.length > 0)
   const freshness = page ? await inventoryFreshness(page.scope.playerIds) : null
 
   return (
@@ -41,22 +63,35 @@ export default async function RarityPage({
         description="Quanto fabricar para tirar uma peça de equipamento numa raridade, com a chance que você escolher. A sorte nunca some: a chance vai até 99%."
       />
       <RaritySearch q={query.q ?? ''} items={items} />
-      {query.item && !page && (
-        <p>Esse item não tem raridade sorteada no craft. Busque uma peça de equipamento.</p>
+      <RaritySetPicker
+        options={sets}
+        current={
+          subject && 'set' in subject
+            ? {
+                value: query.set === 'metal' ? `metal:${style}` : query.set!,
+                tier: subject.set.tier,
+              }
+            : null
+        }
+      />
+      {subject && !page && (
+        <p>
+          {'set' in subject
+            ? 'Esse conjunto não tem raridade sorteada no craft nesse tier.'
+            : 'Esse item não tem raridade sorteada no craft. Busque uma peça de equipamento.'}
+        </p>
       )}
-      {page && (
+      {subject && page && (
         <RarityCalculator
-          itemId={query.item!}
+          subject={subject}
+          name={page.name}
+          pieceCount={page.pieceCount}
+          scrap={page.scrap}
           chance={chance}
           target={page.target}
-          rarities={page.ladder.targetRarities}
-          tiers={page.ladder.tiers.map((tier, index) => ({
-            tier: tier.tier,
-            name: tier.name,
-            scrapName: tier.scrapItemId ? page.ladder.itemNames[tier.scrapItemId] : null,
-            scrap: page.startingScrap[index],
-          }))}
-          solventNames={page.ladder.itemNames}
+          rarities={page.rarities}
+          tiers={page.tiers}
+          solventNames={page.itemNames}
           strategies={page.strategies}
           inventoryControls={
             // Keyed: a fragment from a server component reaches the client as a list

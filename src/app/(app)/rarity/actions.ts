@@ -4,12 +4,13 @@ import { refresh } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireUser } from '@/lib/session'
 import { findPlanFor, saveErrorMessage } from '@/models/plan'
+import { setRarityPieceDone } from '@/models/plan_rarity_goal'
 import {
   addRarityBatch as addBatch,
   createRarityPlan as createPlan,
 } from '@/services/rarity/rarity_calculator'
 import { planIdSchema } from '@/validators/plan'
-import { rarityPlanSchema } from '@/validators/rarity'
+import { rarityPieceSchema, rarityPlanSchema } from '@/validators/rarity'
 
 export interface RarityFormState {
   error: string | null
@@ -47,6 +48,24 @@ export async function addRarityBatch(id: number): Promise<RarityFormState> {
     if (message === null) throw error
     return { error: message }
   }
+  refresh()
+  return { error: null }
+}
+
+/**
+ * PATCH /plans/[id]/rarity_pieces/[itemId]: "Já saiu" on a piece of a set:
+ * "Mais um lote" leaves it out. Then the page shows it.
+ */
+export async function updateRarityPiece(id: number, input: unknown): Promise<RarityFormState> {
+  const user = await requireUser()
+  const planId = planIdSchema.safeParse(id)
+  const parsed = rarityPieceSchema.safeParse(input)
+  if (!parsed.success) return { error: parsed.error.issues[0].message }
+  // Someone else's plan answers as a deleted one, like in updatePlan
+  const plan = planId.success ? await findPlanFor(planId.data, user.id) : null
+  if (!plan) return { error: 'Este plano não existe mais. Ele pode ter sido apagado.' }
+  if (!(await setRarityPieceDone(plan.id, parsed.data.itemId, parsed.data.done)))
+    return { error: 'Essa peça não está na meta deste plano.' }
   refresh()
   return { error: null }
 }

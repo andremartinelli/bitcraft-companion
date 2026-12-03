@@ -248,7 +248,7 @@ model Item {
   travelerTradeCosts TravelerTradeCost[]
   extractionOutputs  ExtractionRecipeOutput[]
   planItems          PlanItem[]
-  planRarityGoals    PlanRarityGoal[]
+  planRarityPieces   PlanRarityPiece[]
   planChoices        PlanChoice[]
   userRecipeChoices  UserRecipeChoice[]
   planOwnedItems     PlanOwnedItem[]
@@ -597,24 +597,42 @@ enum RarityStrategy {
 /// A plan made by the rarity calculator ("Criar plano" on /rarity): what "Mais um lote" simulates
 /// again, so every batch comes from the same run even after the inventory changes
 model PlanRarityGoal {
-  planId        Int            @id @map("plan_id")
-  plan          Plan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  planId         Int               @id @map("plan_id")
+  plan           Plan              @relation(fields: [planId], references: [id], onDelete: Cascade)
+  /// Index in services/rarity/ladder's RARITIES (2: Rare)
+  rarity         Int
+  strategy       RarityStrategy
+  /// The chosen chance, in percent: the last batch's step. For a set, the chance of all its pieces
+  chance         Int
+  /// A quick plan of rarity (services/plans/quick_plans: "tools", "leather"...), its tier and,
+  /// for metal, its style; null for a single piece
+  quickPlan      String?           @map("quick_plan") @db.VarChar(20)
+  quickPlanTier  Int?              @map("quick_plan_tier")
+  quickPlanStyle String?           @map("quick_plan_style") @db.VarChar(20)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  pieces PlanRarityPiece[]
+
+  @@map("plan_rarity_goals")
+}
+
+/// A piece of a rarity goal: one for a single piece, one per piece of a set
+model PlanRarityPiece {
+  planId        Int            @map("plan_id")
+  goal          PlanRarityGoal @relation(fields: [planId], references: [planId], onDelete: Cascade)
   /// Any row of the top tier's piece: the ladder is read from it again
   itemId        Int            @map("item_id")
   item          Item           @relation(fields: [itemId], references: [id])
-  /// Index in services/rarity/ladder's RARITIES (2: Rare)
-  rarity        Int
-  strategy      RarityStrategy
-  /// The chosen chance, in percent: the last batch's step
-  chance        Int
-  /// Scrap they had of each tier of the ladder (bottom first), frozen when the plan was created
+  /// Scrap it counted from each tier of its ladder (bottom first), frozen when the plan was created
   startingScrap Int[]          @map("starting_scrap")
-  /// Batches already in the plan
+  /// Batches of this piece already in the plan
   batches       Int            @default(1)
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// It came out at the rarity: "Mais um lote" leaves it out
+  done          Boolean        @default(false)
 
+  @@id([planId, itemId])
   @@index([itemId])
-  @@map("plan_rarity_goals")
+  @@map("plan_rarity_pieces")
 }
 
 /// "Todos do grupo" on the plan: whoever is in the group sees and edits it, including people who join later

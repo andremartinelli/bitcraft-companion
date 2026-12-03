@@ -19,11 +19,15 @@ describe('rarity validators', () => {
   })
 
   test('a plan needs a known strategy and a chance step, with a message in Portuguese', () => {
-    const ok = { itemId: 1, rarity: 2, strategy: 'final', chance: 90 }
+    const ok = { subject: { itemId: 1 }, rarity: 2, strategy: 'final', chance: 90 }
     expect(rarityPlanSchema.safeParse(ok).success).toBe(true)
     const bad = rarityPlanSchema.safeParse({ ...ok, strategy: 'best' })
     expect(bad.success).toBe(false)
     expect(bad.error!.issues[0].message).toBe('Escolha o item, a raridade e a chance de novo.')
     expect(rarityPlanSchema.safeParse({ ...ok, chance: 100 }).success).toBe(false)
+    const tools = { set: { key: 'tools', tier: 3, style: 'Plated' } }
+    expect(rarityPlanSchema.safeParse({ ...ok, subject: tools }).success).toBe(true)
+    const homestead = { set: { key: 'homestead', tier: 3, style: 'Plated' } }
+    expect(rarityPlanSchema.safeParse({ ...ok, subject: homestead }).success).toBe(false)
   })
 })

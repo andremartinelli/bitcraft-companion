@@ -161,8 +161,12 @@ export function withSetsAndTools(tables: Record<GameTable, RawRow[]> = fixtureTa
  * rolls: a real piece per rarity (no list) and a "box" per Craft input
  * rarity whose list rolls it; Recraft (scrap + solvent) below the cap and
  * Scrap of every rarity. Pieces 9101 (T1), 9110-9111 (T2), 9120-9122 (T3).
+ * With `withShirt`, a Woven Shirt the same way, ids + 1000: the cloth set T3.
  */
-export function withWovenShorts(tables: Record<GameTable, RawRow[]> = fixtureTables()) {
+export function withWovenShorts(
+  tables: Record<GameTable, RawRow[]> = fixtureTables(),
+  { withShirt = false } = {}
+) {
   const item = (
     id: number,
     name: string,
@@ -204,39 +208,65 @@ export function withWovenShorts(tables: Record<GameTable, RawRow[]> = fixtureTab
   })
 
   tables.item_desc.push(
-    item(9101, 'Rough Woven Shorts', 1),
-    item(9110, 'Simple Woven Shorts', 2),
-    item(9111, 'Simple Woven Shorts', 2, 'Uncommon'),
-    item(9115, 'Simple Woven Shorts', 2, 'Common', 9301),
-    item(9120, 'Sturdy Woven Shorts', 3),
-    item(9121, 'Sturdy Woven Shorts', 3, 'Uncommon'),
-    item(9122, 'Sturdy Woven Shorts', 3, 'Rare'),
-    item(9125, 'Sturdy Woven Shorts', 3, 'Common', 9302),
-    item(9126, 'Sturdy Woven Shorts', 3, 'Uncommon', 9303),
     item(9190, 'Simple Armor Scrap', 2, 'Common', 0, 'Scrap'),
     item(9191, 'Sturdy Armor Scrap', 3, 'Common', 0, 'Scrap'),
     item(9195, 'Simple Reforging Solvent', 2, 'Default', 0, 'Reforging Solvent'),
     item(9196, 'Infused Reforging Solvent', 3, 'Default', 0, 'Reforging Solvent')
   )
-  tables.item_list_desc.push(
-    roll(9301, 9110, 9111, 0.3),
-    roll(9302, 9120, 9121, 0.3),
-    roll(9303, 9121, 9122, 0.15)
-  )
-  tables.crafting_recipe_desc.push(
-    recipe(9201, 'Craft', [stack(1030, 4)], [stack(9101)]),
-    recipe(9202, 'Craft', [stack(9101), stack(1030, 4)], [stack(9115)]),
-    recipe(9203, 'Recraft', [stack(9110), stack(9190, 9), stack(9195)], [stack(9115)]),
-    recipe(9204, 'Scrap', [stack(9110)], [stack(9190, 3)]),
-    recipe(9205, 'Scrap', [stack(9111)], [stack(9190, 9)]),
-    recipe(9206, 'Craft', [stack(9110), stack(1030, 4)], [stack(9125)]),
-    recipe(9207, 'Craft', [stack(9111), stack(1030, 4)], [stack(9126)]),
-    recipe(9208, 'Recraft', [stack(9120), stack(9191, 9), stack(9196)], [stack(9125)]),
-    recipe(9209, 'Recraft', [stack(9121), stack(9191, 15), stack(9196)], [stack(9126)]),
-    recipe(9210, 'Scrap', [stack(9120)], [stack(9191, 3)]),
-    recipe(9211, 'Scrap', [stack(9121)], [stack(9191, 9)]),
-    recipe(9212, 'Scrap', [stack(9122)], [stack(9191, 45)])
-  )
+  const kinds: [string, number][] = [
+    ['Shorts', 0],
+    ...(withShirt ? [['Shirt', 1000] as [string, number]] : []),
+  ]
+  for (const [kind, o] of kinds) {
+    // Scrap and solvents are shared: not moved by the offset
+    const id = (n: number) => ((n >= 9190 && n < 9200) || n === 1030 ? n : n + o)
+    const name = (tier: string) => `${tier} Woven ${kind}`
+    tables.item_desc.push(
+      item(id(9101), name('Rough'), 1),
+      item(id(9110), name('Simple'), 2),
+      item(id(9111), name('Simple'), 2, 'Uncommon'),
+      item(id(9115), name('Simple'), 2, 'Common', id(9301)),
+      item(id(9120), name('Sturdy'), 3),
+      item(id(9121), name('Sturdy'), 3, 'Uncommon'),
+      item(id(9122), name('Sturdy'), 3, 'Rare'),
+      item(id(9125), name('Sturdy'), 3, 'Common', id(9302)),
+      item(id(9126), name('Sturdy'), 3, 'Uncommon', id(9303))
+    )
+    tables.item_list_desc.push(
+      roll(id(9301), id(9110), id(9111), 0.3),
+      roll(id(9302), id(9120), id(9121), 0.3),
+      roll(id(9303), id(9121), id(9122), 0.15)
+    )
+    tables.crafting_recipe_desc.push(
+      recipe(id(9201), 'Craft', [stack(id(1030), 4)], [stack(id(9101))]),
+      recipe(id(9202), 'Craft', [stack(id(9101)), stack(id(1030), 4)], [stack(id(9115))]),
+      recipe(
+        id(9203),
+        'Recraft',
+        [stack(id(9110)), stack(id(9190), 9), stack(id(9195))],
+        [stack(id(9115))]
+      ),
+      recipe(id(9204), 'Scrap', [stack(id(9110))], [stack(id(9190), 3)]),
+      recipe(id(9205), 'Scrap', [stack(id(9111))], [stack(id(9190), 9)]),
+      recipe(id(9206), 'Craft', [stack(id(9110)), stack(id(1030), 4)], [stack(id(9125))]),
+      recipe(id(9207), 'Craft', [stack(id(9111)), stack(id(1030), 4)], [stack(id(9126))]),
+      recipe(
+        id(9208),
+        'Recraft',
+        [stack(id(9120)), stack(id(9191), 9), stack(id(9196))],
+        [stack(id(9125))]
+      ),
+      recipe(
+        id(9209),
+        'Recraft',
+        [stack(id(9121)), stack(id(9191), 15), stack(id(9196))],
+        [stack(id(9126))]
+      ),
+      recipe(id(9210), 'Scrap', [stack(id(9120))], [stack(id(9191), 3)]),
+      recipe(id(9211), 'Scrap', [stack(id(9121))], [stack(id(9191), 9)]),
+      recipe(id(9212), 'Scrap', [stack(id(9122))], [stack(id(9191), 45)])
+    )
+  }
   return tables
 }
 

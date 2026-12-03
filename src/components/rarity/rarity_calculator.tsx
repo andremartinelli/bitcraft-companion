@@ -24,7 +24,7 @@ import { useUrlFilters } from '@/components/search/use_url_filters'
 import { formatNumber } from '@/lib/format'
 import { CHANCE_STEPS } from '@/services/rarity/batches'
 import { rarityName } from '@/services/rarity/plan_state'
-import type { RarityPage } from '@/services/rarity/rarity_calculator'
+import type { RarityPage, RaritySubject } from '@/services/rarity/rarity_calculator'
 
 type StrategyView = RarityPage['strategies'][number]
 type Batch = StrategyView['batches'][number]
@@ -32,13 +32,16 @@ type Batch = StrategyView['batches'][number]
 interface TierView {
   tier: number
   name: string
-  scrapName: string | null
-  /** Scrap they have, counted first */
-  scrap: number
 }
 
 interface RarityCalculatorProps {
-  itemId: number
+  /** What "Criar plano" makes: the piece, or the set */
+  subject: RaritySubject
+  /** The piece's name, or the set's ("Ferramentas T3") */
+  name: string
+  pieceCount: number
+  /** The scrap they have, counted first */
+  scrap: { name: string; quantity: number }[]
   chance: number
   target: number
   rarities: number[]
@@ -246,7 +249,10 @@ function StrategyColumn({
  * "Criar plano" and how-to.
  */
 export function RarityCalculator({
-  itemId,
+  subject,
+  name,
+  pieceCount,
+  scrap,
   chance,
   target,
   rarities,
@@ -259,11 +265,11 @@ export function RarityCalculator({
   const [creating, startCreating] = useTransition()
   const [errors, setErrors] = useState<Record<string, string | null>>({})
   const top = tiers.at(-1)!
-  const scrap = tiers.filter((tier) => tier.scrap > 0 && tier.scrapName)
+  const set = pieceCount > 1
 
   const create = (strategy: StrategyView['strategy']) =>
     startCreating(async () => {
-      const result = await createRarityPlan({ itemId, rarity: target, strategy, chance })
+      const result = await createRarityPlan({ subject, rarity: target, strategy, chance })
       setErrors({ [strategy]: result.error })
     })
 
@@ -271,9 +277,9 @@ export function RarityCalculator({
     <Stack gap="4">
       <HStack gap="4" wrap="wrap" align="end">
         <Heading size="lg">
-          {top.name}{' '}
+          {name}{' '}
           <Text as="span" color="fg.muted">
-            T{top.tier}
+            {set ? `${pieceCount} peças` : `T${top.tier}`}
           </Text>
         </Heading>
         <Field.Root width="auto">
@@ -313,12 +319,14 @@ export function RarityCalculator({
         {pending && <Spinner size="sm" color="fg.muted" />}
       </HStack>
       <Text textStyle="sm" color="fg.muted">
-        Quanto fabricar para ter {chance}% de chance de tirar pelo menos uma {top.name}{' '}
-        {rarityName(target)}. Cada lote leva a chance ao próximo degrau; o plano começa com o lote 1
-        e o botão &quot;Mais um lote&quot; do plano acrescenta o seguinte.{' '}
+        {set
+          ? `Quanto fabricar para ter ${chance}% de chance de tirar as ${pieceCount} peças de ${name} em ${rarityName(target)}, todas elas.`
+          : `Quanto fabricar para ter ${chance}% de chance de tirar pelo menos uma ${top.name} ${rarityName(target)}.`}{' '}
+        Cada lote leva a chance ao próximo degrau; o plano começa com o lote 1 e o botão &quot;Mais
+        um lote&quot; do plano acrescenta o seguinte.{' '}
         {scrap.length
-          ? `Considerando a sucata que você tem: ${scrap
-              .map((tier) => `${formatNumber(tier.scrap)} ${tier.scrapName}`)
+          ? `Considerando a sucata que você tem${set ? ', dividida igualmente entre as peças' : ''}: ${scrap
+              .map((s) => `${formatNumber(s.quantity)} ${s.name}`)
               .join(', ')}.`
           : 'Você não tem sucata desses tiers no inventário.'}
       </Text>

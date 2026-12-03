@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { db } from '@/lib/db'
 import { findPlan, toCalculatorState } from '@/models/plan'
-import { saveRarityBatch } from '@/models/plan_rarity_goal'
+import { saveRarityBatch, setRarityPieceDone } from '@/models/plan_rarity_goal'
 import { calculate } from '@/services/calculator/calculate'
 import {
   addRarityBatch,
@@ -28,13 +28,14 @@ describe('rarity calculator', () => {
   })
 
   test('the page: both strategies, batches up to the chance, raw materials', async () => {
-    const page = (await rarityPage(userId, await idOf(9125), 2, 90))!
+    const page = (await rarityPage(userId, { itemId: await idOf(9125) }, 2, 90))!
     expect(page.strategies.map((s) => [s.strategy, s.batches.map((b) => b.chance)])).toEqual([
       ['final', [50, 75, 90]],
       ['ladder', [50, 75, 90]],
     ])
     // Without a character, no scrap to start with
-    expect(page.startingScrap).toEqual([0, 0, 0])
+    expect(page.scrap).toEqual([])
+    expect(page.name).toBe('Sturdy Woven Shorts')
     const final = page.strategies[0]
     expect(final.average!.crafts[2]).toBeGreaterThan(8)
     // Rough Plank, the shorts' input in the fixture, comes from Rough Wood Trunk
@@ -51,7 +52,7 @@ describe('rarity calculator', () => {
 
   test('creates the plan with batch 1 and its goal, then adds the next batch', async () => {
     const created = await createRarityPlan(userId, {
-      itemId: await idOf(9126),
+      subject: { itemId: await idOf(9126) },
       rarity: 2,
       strategy: 'final',
       chance: 90,
@@ -94,22 +95,71 @@ describe('rarity calculator', () => {
 
   test('a batch someone else added first is not added again', async () => {
     const created = await createRarityPlan(userId, {
-      itemId: await idOf(9126),
+      subject: { itemId: await idOf(9126) },
       rarity: 2,
       strategy: 'ladder',
       chance: 75,
     })
     if (!('planId' in created)) throw new Error(created.error)
     const plan = (await findPlan(created.planId))!
-    expect(await saveRarityBatch(plan.id, 1, toCalculatorState(plan), userId)).toBe(true)
+    const piece = [{ itemId: await idOf(9120), batches: 1 }]
+    expect(await saveRarityBatch(plan.id, piece, toCalculatorState(plan), userId)).toBe(true)
     expect(await addRarityBatch(plan, userId)).toBe('O plano já tem todos os lotes até 75%.')
-    expect(await saveRarityBatch(plan.id, 1, toCalculatorState(plan), userId)).toBe(false)
+    expect(await saveRarityBatch(plan.id, piece, toCalculatorState(plan), userId)).toBe(false)
+  })
+
+  test('a set: both pieces, the chance for all of them, batches per piece', async () => {
+    await importTables(withWovenShorts(undefined, { withShirt: true }))
+    const set = { key: 'cloth' as const, tier: 3, style: 'Plated' as const }
+    const page = (await rarityPage(userId, { set }, 2, 90))!
+    expect(page.name).toBe('Set de cloth T3')
+    expect(page.pieceCount).toBe(2)
+    // The same rolls and costs: two shorts' worth, each at 90%^(1/2) ≈ 94.9%
+    const one = (await rarityPage(userId, { itemId: await idOf(9125) }, 2, 90))!
+    const crafts = (p: typeof page) => p.strategies[0].batches.at(-1)!.crafts[2]
+    expect(crafts(page)).toBeGreaterThan(2 * crafts(one))
+
+    const created = await createRarityPlan(userId, {
+      subject: { set },
+      rarity: 2,
+      strategy: 'final',
+      chance: 90,
+    })
+    if (!('planId' in created)) throw new Error(created.error)
+    const plan = (await findPlan(created.planId))!
+    expect(plan.name).toBe('Set de cloth T3 (Raro)')
+    expect((await targetsOf(plan.id)).filter((t) => /^(9120|10120)x/.test(t))).toHaveLength(2)
+
+    const summary = (await rarityGoalSummary(plan.id))!
+    expect(summary.line).toBe(
+      'Raridade: Set de cloth T3 (Raro), só no tier final, lote 1 de 3 (até 50%).'
+    )
+    expect(summary.href).toBe('/rarity?set=cloth&tier=3&rarity=2&chance=90')
+    expect(summary.pieces.map((p) => [p.name, p.batch, p.done])).toEqual([
+      ['Sturdy Woven Shorts', 1, false],
+      ['Sturdy Woven Shirt', 1, false],
+    ])
+    expect(summary.next).toEqual({ pieces: 2 })
+
+    // The shorts came out: the next batch is the shirt's only
+    const shorts = summary.pieces[0].itemId
+    const shortsBefore = (await targetsOf(plan.id)).find((t) => t.startsWith('9120x'))
+    expect(await setRarityPieceDone(plan.id, shorts, true)).toBe(true)
+    expect((await rarityGoalSummary(plan.id))!.next).toEqual({ pieces: 1 })
+    expect(await addRarityBatch(plan, userId)).toBeNull()
+    const after = await rarityGoalSummary(plan.id)
+    expect(after!.pieces.map((p) => [p.batch, p.done])).toEqual([
+      [1, true],
+      [2, false],
+    ])
+    expect((await targetsOf(plan.id)).find((t) => t.startsWith('9120x'))).toBe(shortsBefore)
+    expect((await findPlan(plan.id))!.notes).toContain('lote 2 de 3 (até 75%)')
   })
 
   test('refuses a rarity the item cannot reach', async () => {
     expect(
       await createRarityPlan(userId, {
-        itemId: await idOf(9110),
+        subject: { itemId: await idOf(9110) },
         rarity: 2,
         strategy: 'final',
         chance: 90,

@@ -57,6 +57,9 @@ export function addBatch(
   return { ...state, targets, owned }
 }
 
+/** A quick plan of rarity: the sets and tools of services/plans/quick_plans */
+export const RARITY_SETS = ['leather', 'cloth', 'metal', 'tools'] as const
+
 export const STRATEGY_LABELS: Record<Strategy, string> = {
   final: 'Só no tier final',
   ladder: 'Degrau por degrau',

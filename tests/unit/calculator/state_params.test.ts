@@ -52,8 +52,8 @@ describe('calculator state in the URL', () => {
       'A quantidade de uma construção precisa ser um número inteiro entre 1 e 1.000.',
     ])
     expect(query('t=abc').errors).toEqual(['Alguns dados do cálculo são inválidos.'])
-    const many = Array.from({ length: 31 }, (_, i) => `${i + 1}x1`).join(',')
-    expect(query(`t=${many}`).errors).toEqual(['Dá para calcular no máximo 30 itens de uma vez.'])
+    const many = Array.from({ length: 61 }, (_, i) => `${i + 1}x1`).join(',')
+    expect(query(`t=${many}`).errors).toEqual(['Dá para calcular no máximo 60 itens de uma vez.'])
   })
 
   test('a state from a form or an action goes through the same rules', () => {

@@ -97,9 +97,9 @@ describe('pasted item list', () => {
     expect(result.errors).toEqual([
       'Rough Plank: somando com o que já está no cálculo, passaria de 100.000.',
     ])
-    const many = Array.from({ length: 31 }, (_, i) => ({ itemId: i + 1, name: 'x', quantity: 1 }))
+    const many = Array.from({ length: 61 }, (_, i) => ({ itemId: i + 1, name: 'x', quantity: 1 }))
     expect(addItemList(emptyState(), { items: many, buildings: [] }).errors).toEqual([
-      'Com a lista, o cálculo ficaria com 31 itens; o máximo é 30.',
+      'Com a lista, o cálculo ficaria com 61 itens; o máximo é 60.',
     ])
   })
 })
