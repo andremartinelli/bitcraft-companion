@@ -84,14 +84,22 @@ describe('calculation as the page shows it', () => {
     const planks = steps.find((s) => s.itemId === plank)!
     expect(planks.keepLabel).toBe('Faça só 10 Rough Plank')
     const strippedStep = steps.find((s) => s.itemId === stripped)!
-    expect(strippedStep.uses).toEqual({
-      total: '25',
-      lines: ['20 para Rough Plank (Rodada 4)', '5 para o alvo do plano'],
-    })
-    expect(planks.inputs[0].uses).toEqual(strippedStep.uses)
-    // One place only: nothing to say, nothing to keep
-    const logs = steps.find((s) => s.item.name === 'Rough Wood Log')!
-    expect([logs.uses, strippedStep.keepLabel]).toEqual([null, null])
+    const lines = (routes: (typeof strippedStep)['routes']) =>
+      routes?.routes.map((r) =>
+        r.stops.map((s) => ('item' in s ? `${s.amount} ${s.item.name}` : s.building)).join(' → ')
+      )
+    expect(lines(strippedStep.routes)).toEqual([
+      '20 Rough Stripped Wood → 10 Rough Plank',
+      '5 Rough Stripped Wood',
+    ])
+    expect(planks.inputs[0].routes).toBe(strippedStep.routes)
+    // The trunk's routes go all the way: 1 trunk splits into 2 logs
+    expect(lines(panel.materials[0].routes)).toEqual([
+      '10 Rough Wood Trunk → 20 Rough Wood Log → 20 Rough Stripped Wood → 10 Rough Plank',
+      '2.5 Rough Wood Trunk → 5 Rough Wood Log → 5 Rough Stripped Wood',
+    ])
+    // The plank is only kept as a target: no routes; nothing to keep where the stripped wood is made
+    expect([planks.routes, strippedStep.keepLabel]).toEqual([null, null])
   })
 
   test('with enough for every step, nothing to keep', async () => {

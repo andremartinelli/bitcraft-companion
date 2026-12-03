@@ -14,6 +14,10 @@ import {
 import { ANY_PROFESSION, type ItemHolder } from '@/services/inventory/professions'
 
 const EPSILON = 1e-9
+/** "Vai para": the largest routes of an item, then "+ N outros caminhos" (decided 2026-12-03) */
+const MAX_ROUTES = 8
+/** Best-first search guard: a plan of 60 targets has thousands of routes for a T1 item */
+const MAX_ROUTE_POPS = 300
 // The same format as the views' formatNumber, for labels built here
 const numberFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 
@@ -172,73 +176,171 @@ export function present(
   // Building comes after every craft: the round after the last one ("Rodada 1" gathers)
   const buildRoundNumber = Math.max(1, ...result.steps.map((s) => s.round + 1)) + 1
 
+  /** What all the crafts of a step give: 3 crafts of 2 make 6, even when 5 are missing */
+  const makesOf = (s: PlanStep) => {
+    const producer = graph.producers.get(s.itemId)?.find((p) => p.recipeId === s.recipeId)
+    return producer?.deterministic ? s.crafts * producer.yield : s.quantity
+  }
+
   /**
    * Where each item goes (decided 2026-11-29): every step, building and target
-   * that takes it, in round order. A target is kept as it is, at the end (round null).
+   * that takes it, and what it becomes there. A target is kept as it is (round null).
    */
   interface Use {
-    label: string
+    /** The step, building or target: two inputs of one recipe add up */
+    key: string
     need: number
     round: number | null
     approximate: boolean
+    /** What all of that place makes: a step's output or a building; null for the target */
+    into: { item: GraphItem; makes: number } | { building: string; makes: number } | null
   }
   const uses = new Map<number, Use[]>()
   const addUse = (itemId: number, use: Use) => {
     const list = uses.get(itemId) ?? []
-    const same = list.find((u) => u.label === use.label && u.round === use.round)
+    const same = list.find((u) => u.key === use.key)
     if (same) same.need += use.need
     else list.push(use)
     uses.set(itemId, list)
   }
-  for (const s of result.steps) {
-    if (s.done) continue
+  /** How much of each item the plan's steps make */
+  const made = new Map<number, number>()
+  result.steps.forEach((s, index) => {
+    if (s.done) return
+    const makes = makesOf(s)
+    made.set(s.itemId, (made.get(s.itemId) ?? 0) + makes)
     for (const i of graph.recipes.get(s.recipeId)?.inputs ?? []) {
       addUse(i.itemId, {
-        label: item(s.itemId).name,
+        key: `step:${index}`,
         need: i.quantity * s.crafts,
         round: s.round + 1,
         approximate: s.approximate,
+        into: { item: item(s.itemId), makes },
       })
     }
-  }
-  for (const b of result.builds) {
+  })
+  result.builds.forEach((b, index) => {
     const recipe = construction(b.recipeId)
     for (const i of recipe.inputs) {
       addUse(i.itemId, {
-        label: recipe.name,
+        key: `build:${index}`,
         need: i.quantity * b.quantity,
         round: buildRoundNumber,
         approximate: false,
+        into: { building: recipe.name, makes: b.quantity },
       })
     }
-  }
+  })
   for (const t of state.targets) {
     addUse(t.itemId, {
-      label: 'o alvo do plano',
+      key: 'target',
       need: t.quantity,
       round: null,
       approximate: false,
+      into: null,
     })
   }
   const lateness = (use: Use) => use.round ?? Infinity
-  for (const list of uses.values()) list.sort((a, b) => lateness(a) - lateness(b))
+  const totalUse = (itemId: number) => (uses.get(itemId) ?? []).reduce((sum, u) => sum + u.need, 0)
+
+  /**
+   * "Vai para" in a card's tooltip (decided 2026-12-03): each route of the item
+   * to the plan's target or a building, "15 Basic Berry → 20 Basic Fertilizer →
+   * 20 Basic Embergrain Plant". Each place takes its share of what flows in, in
+   * proportion to what it asks for; a share of the stock does too. The largest
+   * MAX_ROUTES, then how many others. None for an item only kept as a target.
+   */
+  const routeCache = new Map<number, ReturnType<typeof findRoutes>>()
+  const routesOf = (itemId: number) => {
+    if (!routeCache.has(itemId)) routeCache.set(itemId, findRoutes(itemId))
+    return routeCache.get(itemId)!
+  }
+  /** What feeds an item's uses: what the steps make, else (stock covers the rest) the uses */
+  const supplyOf = (itemId: number) => Math.max(totalUse(itemId), made.get(itemId) ?? 0)
+  type Stop = { item: GraphItem; amount: number } | { building: string; amount: number }
+  interface Route {
+    stops: Stop[]
+    approximate: boolean
+    done: boolean
+  }
+  /** Ends at the target, a building, or an item already on the route (a cycle cut) */
+  const routeCounts = new Map<number, number>()
+  const countRoutes = (itemId: number): number => {
+    const known = routeCounts.get(itemId)
+    if (known !== undefined) return known
+    routeCounts.set(itemId, 1)
+    const list = uses.get(itemId) ?? []
+    const count = !list.length
+      ? 1
+      : list.reduce(
+          (sum, u) => sum + (u.into && 'item' in u.into ? countRoutes(u.into.item.id) : 1),
+          0
+        )
+    routeCounts.set(itemId, count)
+    return count
+  }
+  function findRoutes(itemId: number) {
+    const list = uses.get(itemId) ?? []
+    if (!list.some((u) => u.into)) return null
+    const supply = supplyOf(itemId)
+    const frontier: Route[] = [
+      { stops: [{ item: item(itemId), amount: supply }], approximate: false, done: false },
+    ]
+    const found: Route[] = []
+    // Best first: a longer route never carries more of the item, so the first
+    // ones to end are the largest
+    for (
+      let pops = 0;
+      frontier.length && found.length < MAX_ROUTES && pops < MAX_ROUTE_POPS;
+      pops++
+    ) {
+      let best = 0
+      frontier.forEach((r, i) => {
+        if (r.stops[0].amount > frontier[best].stops[0].amount) best = i
+      })
+      const [route] = frontier.splice(best, 1)
+      const last = route.stops.at(-1)!
+      const lastItem = !route.done && 'item' in last ? last.item : null
+      const next = lastItem ? (uses.get(lastItem.id) ?? []) : []
+      if (!lastItem || !next.length) {
+        found.push(route)
+        continue
+      }
+      const pool = supplyOf(lastItem.id)
+      for (const use of next) {
+        const share = use.need / pool
+        const stops = route.stops.map((stop) => ({ ...stop, amount: stop.amount * share }))
+        const approximate = route.approximate || use.approximate
+        const into = use.into
+        if (!into) {
+          frontier.push({ stops, approximate, done: true })
+          continue
+        }
+        const amount = (into.makes * last.amount) / pool
+        const isItem = 'item' in into
+        const loops =
+          isItem && route.stops.some((stop) => 'item' in stop && stop.item.id === into.item.id)
+        frontier.push({
+          stops: [
+            ...stops,
+            isItem ? { item: into.item, amount } : { building: into.building, amount },
+          ],
+          approximate,
+          done: !isItem || loops,
+        })
+      }
+    }
+    return {
+      total: totalUse(itemId),
+      approximate: list.some((u) => u.approximate),
+      routes: found.map(({ stops, approximate }) => ({ stops, approximate })),
+      /** "+ 3 outros caminhos" */
+      more: Math.max(0, countRoutes(itemId) - found.length),
+    }
+  }
 
   const amountOf = (n: number, approximate: boolean) =>
     `${approximate ? '≈ ' : ''}${numberFormat.format(n)}`
-  const useLabel = (u: Use) =>
-    `${amountOf(u.need, u.approximate)} para ${u.label}${u.round ? ` (Rodada ${u.round})` : ''}`
-  /** "Vai para", in a card's tooltip: only when the item goes to more than one place */
-  const usesOf = (itemId: number) => {
-    const list = uses.get(itemId) ?? []
-    if (list.length < 2) return null
-    return {
-      total: amountOf(
-        list.reduce((sum, u) => sum + u.need, 0),
-        list.some((u) => u.approximate)
-      ),
-      lines: list.map(useLabel),
-    }
-  }
   /**
    * "Faça só 10 Rough Plank" (decided 2026-11-30): a later round (or the
    * target) takes an input as it is, and what they have of it doesn't cover
@@ -272,7 +374,7 @@ export function present(
       have: haveOf(material.itemId),
       /** Who has it and in which places, and where it goes: the card's tooltip */
       holders: whoHas(material.itemId),
-      uses: usesOf(material.itemId),
+      routes: routesOf(material.itemId),
       /** No gathering gives it: bought, dropped, a quest... ("Outras fontes") */
       otherSource,
       /** Hex Coin to buy what is missing, at the cheapest traveler; 0 when it isn't sold */
@@ -323,7 +425,7 @@ export function present(
       need: i.quantity * times,
       have: haveOf(i.itemId),
       holders: whoHas(i.itemId),
-      uses: usesOf(i.itemId),
+      routes: routesOf(i.itemId),
       /** A seed the harvest gives back: where it comes from, in its tooltip */
       seedLines: seed?.itemId === i.itemId ? seedLines(i.itemId, outputId!, seed.perPlant) : null,
     }))
@@ -374,9 +476,7 @@ export function present(
 
   const step = (s: PlanStep) => {
     const recipe = graph.recipes.get(s.recipeId)
-    const producer = graph.producers.get(s.itemId)?.find((p) => p.recipeId === s.recipeId)
-    // What the crafts give: 3 crafts of 2 make 6, even when 5 are missing
-    const makes = producer?.deterministic ? s.crafts * producer.yield : s.quantity
+    const makes = makesOf(s)
     return {
       ...s,
       item: item(s.itemId),
@@ -397,7 +497,7 @@ export function present(
       have: haveOf(s.itemId),
       /** Who has it and in which places: the card's tooltip */
       holders: whoHas(s.itemId),
-      uses: usesOf(s.itemId),
+      routes: routesOf(s.itemId),
     }
   }
   // Round 1 of the page is gathering ("Coletar"): the crafts start at round 2
