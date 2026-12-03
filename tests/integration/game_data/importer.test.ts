@@ -165,6 +165,8 @@ describe('game data importer', () => {
       include: { skill: true, outputs: { include: { item: true } } },
     })
     expect(chop.verb).toBe('Chop')
+    // What BitJita's map marks: the resource, not the gathering's own id
+    expect(chop.resourceId).toBe(70)
     expect(chop.skill?.name).toBe('Forestry')
     expect(chop.toolTier).toBe(1)
     expect(chop.outputs.map((o) => [o.item.kind, o.item.name, o.quantity])).toEqual([
@@ -188,6 +190,7 @@ describe('game data importer', () => {
       include: { skill: true, outputs: { include: { item: true } } },
     })
     expect(hunt.verb).toBe('Hunt')
+    expect(hunt.resourceId).toBeNull()
     expect(hunt.skill?.name).toBe('Hunting')
     expect(hunt.outputs.map((o) => [o.item.kind, o.item.name])).toEqual([['cargo', 'Cervus']])
   })

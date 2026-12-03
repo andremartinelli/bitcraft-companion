@@ -357,6 +357,8 @@ export interface ExtractionRecipeRow {
   /** A resource in the world (tree, vein, plant) or an enemy (a hunted animal) */
   source: 'resource' | 'enemy'
   gameId: number
+  /** The resource gathered (resource_desc), as BitJita's map knows it; null for an enemy */
+  resourceId: number | null
   verb: string
   skillId: number | null
   skillLevel: number | null
@@ -379,6 +381,7 @@ export function toExtractionRecipeRows(recipes: RawRow[]): ExtractionRecipeRow[]
     return {
       source: 'resource' as const,
       gameId: raw.id,
+      resourceId: typeof raw.resource_id === 'number' ? raw.resource_id : null,
       verb: blankToNull(raw.verb_phrase) ?? 'Gather',
       ...requirements(raw, 'extraction'),
       outputs: extractedStacks(raw.extracted_item_stacks),
@@ -411,6 +414,7 @@ export function toHuntingRows(enemies: RawRow[]): ExtractionRecipeRow[] {
       return {
         source: 'enemy' as const,
         gameId: raw.enemy_type,
+        resourceId: null,
         verb: raw.huntable ? 'Hunt' : 'Slay',
         skillId: skill?.skill_id ?? null,
         skillLevel: null,

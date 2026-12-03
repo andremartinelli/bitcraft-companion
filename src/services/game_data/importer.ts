@@ -665,6 +665,7 @@ async function upsertExtractionRecipes(
   const values = rows.map((row) => ({
     source: row.source,
     game_id: row.gameId,
+    resource_id: row.resourceId,
     verb: row.verb,
     skill_id: known(lookups.skills, row.skillId),
     skill_level: row.skillLevel,
@@ -672,15 +673,17 @@ async function upsertExtractionRecipes(
     tool_tier: row.toolTier,
   }))
   await tx.$executeRaw`
-    INSERT INTO extraction_recipes (source, game_id, verb, skill_id, skill_level, tool_type_id,
-                                    tool_tier, removed_at, last_import_id, created_at, updated_at)
-    SELECT r.source::extraction_source, r.game_id, r.verb, r.skill_id, r.skill_level,
-           r.tool_type_id, r.tool_tier, NULL, ${stamp.importId}, ${stamp.now}, ${stamp.now}
+    INSERT INTO extraction_recipes (source, game_id, resource_id, verb, skill_id, skill_level,
+                                    tool_type_id, tool_tier, removed_at, last_import_id,
+                                    created_at, updated_at)
+    SELECT r.source::extraction_source, r.game_id, r.resource_id, r.verb, r.skill_id,
+           r.skill_level, r.tool_type_id, r.tool_tier, NULL, ${stamp.importId}, ${stamp.now},
+           ${stamp.now}
     FROM jsonb_to_recordset(${rowsJson(values)}::jsonb) AS r(
-      source text, game_id int, verb text, skill_id int, skill_level int, tool_type_id int,
-      tool_tier int)
+      source text, game_id int, resource_id int, verb text, skill_id int, skill_level int,
+      tool_type_id int, tool_tier int)
     ON CONFLICT (source, game_id) DO UPDATE SET
-      verb = EXCLUDED.verb, skill_id = EXCLUDED.skill_id, skill_level = EXCLUDED.skill_level,
+      resource_id = EXCLUDED.resource_id, verb = EXCLUDED.verb, skill_id = EXCLUDED.skill_id, skill_level = EXCLUDED.skill_level,
       tool_type_id = EXCLUDED.tool_type_id, tool_tier = EXCLUDED.tool_tier, removed_at = NULL,
       last_import_id = EXCLUDED.last_import_id, updated_at = EXCLUDED.updated_at`
 
