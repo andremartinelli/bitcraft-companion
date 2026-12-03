@@ -43,6 +43,18 @@ export const signupSchema = z
     path: ['passwordConfirmation'],
   })
 
+/** Where the seeds an ingredient takes come from (users.ingredient_seeds) */
+export const INGREDIENT_SEEDS_MODES = ['farm', 'upgrade'] as const
+export const ingredientSeedsSchema = z.enum(INGREDIENT_SEEDS_MODES)
+
+/** The longest the seed farms may wait, in hours (users.farm_wait_hours); null: no limit */
+export const FARM_WAIT_HOURS = [2, 4, 8, 12, 24] as const
+export const farmWaitHoursSchema = z
+  .number()
+  .int()
+  .refine((hours) => (FARM_WAIT_HOURS as readonly number[]).includes(hours))
+  .nullable()
+
 /** The login form. Only the format here: whether it is right is the login's business */
 export const loginSchema = z.object({
   email: email(),

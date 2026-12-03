@@ -58,7 +58,7 @@ export default async function PlanPage({ params }: PlanPageProps) {
   const owner = plan.createdById === user.id
   const scope = await inventoryScope(user.id, plan.id)
   const [panel, freshness, groups, quickPlans, stepsSetting, rarityGoal] = await Promise.all([
-    calculate(state, scope),
+    calculate(state, scope, user.id),
     inventoryFreshness(scope.playerIds),
     owner ? listGroups(user.id) : [],
     quickPlanCatalog(),

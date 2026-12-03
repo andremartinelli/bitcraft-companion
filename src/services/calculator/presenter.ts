@@ -7,10 +7,13 @@ import {
   producersOf,
   type CalculatorState,
   type NodeReason,
+  type PlanFarm,
   type PlanNode,
   type PlanResult,
   type PlanStep,
 } from '@/services/calculator/production_planner'
+import { FERTILIZER_PER_PLANTING, SEEDS_PER_PLANTING } from '@/services/calculator/seed_farm'
+import { PLANT_VERB, PLANTING_PLACE, whereOf } from '@/services/calculator/steps_view'
 import { ANY_PROFESSION, type ItemHolder } from '@/services/inventory/professions'
 
 const EPSILON = 1e-9
@@ -86,6 +89,7 @@ export interface PresentedNode {
   recipe: GraphRecipe | null
   /** Recipe dropdown: automatic, raw material, then each recipe */
   options: { value: string; label: string; selected: boolean }[]
+  where: ReturnType<typeof whereOf> | null
   /** The value typed by hand, for the "já tenho" input */
   owned: number | null
   /** Where the quantity taken from "já tenho" came from */
@@ -103,6 +107,7 @@ const REASONS: Record<NodeReason, string> = {
   cycle: 'ciclo: tratado como matéria-prima',
   depth: 'cadeia longa demais: parou aqui',
   replanted: 'volta na colheita',
+  farmed: 'multiplicar na fazenda',
 }
 
 const unknownItem = (id: number): GraphItem => ({
@@ -129,8 +134,12 @@ function offerLabel(offer: Purchase) {
   return `${offer.traveler}: ${price}${asks.length ? ` · exige ${asks.join(' e ')}` : ''}`
 }
 
-function recipeLabel(recipe: GraphRecipe) {
-  const station = recipe.stationName ? ` · ${recipe.stationName} T${recipe.stationTier}` : ''
+function recipeLabel(recipe: GraphRecipe, fertileGround: boolean) {
+  const station = fertileGround
+    ? ` · ${PLANTING_PLACE}`
+    : recipe.stationName
+      ? ` · ${recipe.stationName} T${recipe.stationTier}`
+      : ''
   return `${recipe.name}${station}`
 }
 
@@ -145,6 +154,10 @@ export function present(
   extras: PresentOptions = {}
 ) {
   const item = (id: number) => graph.items.get(id) ?? unknownItem(id)
+  /** A crop's planting: a Grow that takes fertilizer (a rice seedling takes none: Farming Field) */
+  const onFertileGround = (recipe: GraphRecipe) =>
+    recipe.verb === PLANT_VERB &&
+    recipe.inputs.some((i) => graph.items.get(i.itemId)?.tag === 'Fertilizer')
   const sources = extras.sources ?? {}
   const totals = extras.inventoryTotals ?? null
   const holders = extras.holders ?? null
@@ -231,6 +244,19 @@ export function present(
       })
     }
   })
+  // A farm's fertilizer and wild seeds become its seeds; the first Upgrade is a step
+  for (const farm of result.farms) {
+    for (const child of farm.children) {
+      if (child.itemId === farm.seedId) continue
+      addUse(child.itemId, {
+        key: `farm:${farm.seedId}`,
+        need: child.needed,
+        round: null,
+        approximate: true,
+        into: { item: item(farm.seedId), makes: farm.needed },
+      })
+    }
+  }
   for (const t of state.targets) {
     addUse(t.itemId, {
       key: 'target',
@@ -355,42 +381,6 @@ export function present(
       return later > 0 && haveOf(i.itemId) < i.quantity * times + later - EPSILON
     })
 
-  const materials = result.materials.map((material) => {
-    const approx = material.approximate ? '≈ ' : ''
-    const offer = graph.purchases.get(material.itemId)
-    // Bought whole: 15 Aidunno take 2 purchases of 10
-    const purchases =
-      offer && material.missing > EPSILON
-        ? Math.ceil(material.missing / offer.quantity - EPSILON)
-        : 0
-    const cost = offer ? purchases * offer.price : 0
-    // Hex Coin is money, next to its total, even though a gathering gives some
-    const otherSource = !graph.gatherers.has(material.itemId) || material.itemId === graph.hexCoinId
-    return {
-      ...material,
-      item: item(material.itemId),
-      complete: material.missing <= EPSILON,
-      /** All they have of it, even more than the plan takes: "900/600" */
-      have: haveOf(material.itemId),
-      /** Who has it and in which places, and where it goes: the card's tooltip */
-      holders: whoHas(material.itemId),
-      routes: routesOf(material.itemId),
-      /** No gathering gives it: bought, dropped, a quest... ("Outras fontes") */
-      otherSource,
-      /** Hex Coin to buy what is missing, at the cheapest traveler; 0 when it isn't sold */
-      cost,
-      /** "Rumbagh: 10 Hex Coin cada → 150 Hex Coin"; null when there is nothing to say */
-      purchaseLabel: offer
-        ? `${offerLabel(offer)}${cost ? ` → ${approx}${numberFormat.format(cost)} Hex Coin` : ''}`
-        : otherSource && material.itemId !== graph.hexCoinId
-          ? 'não se compra com Hex Coin'
-          : null,
-    }
-  })
-  /** Gathered in the world, round 1; the rest goes in "Outras fontes", at the top */
-  const gathered = materials.filter((m) => !m.otherSource)
-  const otherRows = materials.filter((m) => m.otherSource)
-
   /** "5 Simple Wispweave Seeds + 2 Infused Fertilizer" */
   const inputsLabelOf = (recipe: GraphRecipe) =>
     recipe.inputs
@@ -413,6 +403,109 @@ export function present(
       ...(recipe ? [`Sem nenhuma: ${recipe.name} (${inputsLabelOf(recipe)})`] : []),
     ]
   }
+
+  /** "5 min", "1 h", "9 h 20 min" */
+  const duration = (minutes: number) => {
+    const h = Math.floor(minutes / 60)
+    const m = Math.round(minutes % 60)
+    return [h ? `${h} h` : null, m ? `${m} min` : null].filter(Boolean).join(' ') || '0 min'
+  }
+  const farmOf = (seedId: number) => result.farms.find((f) => f.seedId === seedId)
+  /** The wait of a farm and of the farms below whose seeds its first Upgrade takes */
+  const chainWait = (farm: PlanFarm): number => {
+    const own = farm.cycles * farm.growMinutes
+    const upgrade = farm.start?.kind === 'upgrade' ? graph.recipes.get(farm.start.recipeId) : null
+    const below = (upgrade?.inputs ?? []).flatMap((i) => {
+      const lower = farmOf(i.itemId)
+      return lower && lower !== farm ? [chainWait(lower)] : []
+    })
+    return own + Math.max(0, ...below)
+  }
+
+  /**
+   * A seed multiplied on the farm (decided 2026-12-03): the first planting,
+   * what a planting takes and gives, how many plantings and the wait. The
+   * first Upgrade and the fertilizer are in the Steps.
+   */
+  const farmLines = (seedId: number) => {
+    const farm = farmOf(seedId)
+    const seed = graph.farmSeed(seedId)
+    if (!farm || !seed) return null
+    const n = (value: number) => numberFormat.format(value)
+    const fertilizer = farm.fertilizerId === null ? 'fertilizante' : item(farm.fertilizerId).name
+    const first =
+      farm.start?.kind === 'upgrade'
+        ? `1º plantio: ${n(farm.start.quantity)} pelo Upgrade (nas Etapas)${farm.owned > EPSILON ? ` + ${n(farm.owned)} que vocês têm` : ''}`
+        : farm.start?.kind === 'wild'
+          ? `1º plantio: ${n(farm.start.quantity)} ${item(farm.start.itemId).name}`
+          : `1º plantio: as ${n(farm.owned)} que vocês têm`
+    const own = farm.cycles * farm.growMinutes
+    const chain = chainWait(farm)
+    // The wait limit can leave no planting: all of them by the Upgrade
+    if (!farm.plantings) {
+      return [
+        `Limite de espera da conta: ${farm.start ? n(farm.start.quantity) : 'todas'} pelo Upgrade (nas Etapas), sem plantio`,
+        ...(chain > 0 ? [`Espera dos tiers de baixo: ≈ ${duration(chain)}`] : []),
+      ]
+    }
+    return [
+      'Multiplique na fazenda: plante e replante',
+      first,
+      `Cada plantio: ${SEEDS_PER_PLANTING} sementes + ${FERTILIZER_PER_PLANTING} ${fertilizer} + 1 Water Bucket (o balde volta) → ≈ ${n(SEEDS_PER_PLANTING * seed.multiplier)}; ${PLANTING_PLACE}`,
+      `${n(farm.plantings)} ${farm.plantings === 1 ? 'plantio' : 'plantios'} em ${n(farm.cycles)} ${farm.cycles === 1 ? 'ciclo' : 'ciclos'} de ${duration(farm.growMinutes)} ≈ ${duration(own)} de espera${chain > own ? `; com os tiers de baixo, ≈ ${duration(chain)}` : ''}`,
+      ...(farm.limited
+        ? [
+            'Limite de espera da conta: começa com mais sementes pelo Upgrade (menos ciclos, mais berries)',
+          ]
+        : []),
+      ...(farm.fertilizerId !== null && farm.plantings
+        ? [
+            `O fertilizante (${n(farm.plantings * FERTILIZER_PER_PLANTING)} ${fertilizer}) está nas Etapas`,
+          ]
+        : []),
+    ]
+  }
+
+  const materials = result.materials.map((material) => {
+    const approx = material.approximate ? '≈ ' : ''
+    const offer = graph.purchases.get(material.itemId)
+    // Bought whole: 15 Aidunno take 2 purchases of 10
+    const purchases =
+      offer && material.missing > EPSILON
+        ? Math.ceil(material.missing / offer.quantity - EPSILON)
+        : 0
+    const cost = offer ? purchases * offer.price : 0
+    // Hex Coin is money, next to its total, even though a gathering gives some
+    const otherSource = !graph.gatherers.has(material.itemId) || material.itemId === graph.hexCoinId
+    const farmTip = farmLines(material.itemId)
+    return {
+      ...material,
+      item: item(material.itemId),
+      complete: material.missing <= EPSILON,
+      /** All they have of it, even more than the plan takes: "900/600" */
+      have: haveOf(material.itemId),
+      /** Who has it and in which places, and where it goes: the card's tooltip */
+      holders: whoHas(material.itemId),
+      routes: routesOf(material.itemId),
+      /** A seed multiplied on the farm: how, in its tooltip */
+      seedLines: farmTip,
+      /** No gathering gives it: bought, dropped, a quest... ("Outras fontes") */
+      otherSource,
+      /** Hex Coin to buy what is missing, at the cheapest traveler; 0 when it isn't sold */
+      cost,
+      /** "Rumbagh: 10 Hex Coin cada → 150 Hex Coin"; null when there is nothing to say */
+      purchaseLabel: offer
+        ? `${offerLabel(offer)}${cost ? ` → ${approx}${numberFormat.format(cost)} Hex Coin` : ''}`
+        : farmTip
+          ? 'multiplique na fazenda'
+          : otherSource && material.itemId !== graph.hexCoinId
+            ? 'não se compra com Hex Coin'
+            : null,
+    }
+  })
+  /** Gathered in the world, round 1; the rest goes in "Outras fontes", at the top */
+  const gathered = materials.filter((m) => !m.otherSource)
+  const otherRows = materials.filter((m) => m.otherSource)
 
   /**
    * What all the crafts of a step (or a building) take, and all they have of
@@ -446,11 +539,7 @@ export function present(
         const recipe = graph.recipes.get(producer.recipeId)
         if (!recipe) return []
         const approx = producer.deterministic ? '' : '≈ '
-        const where = recipe.stationName
-          ? `${recipe.stationName} T${recipe.stationTier}`
-          : recipe.toolName
-            ? `${recipe.toolName} T${recipe.toolTier}`
-            : 'sem estação'
+        const where = whereOf(recipe, onFertileGround(recipe))
         return [
           {
             id: recipe.id,
@@ -461,8 +550,8 @@ export function present(
             yieldLabel: `rende ${approx}${numberFormat.format(producer.yield)}`,
             /** "Farming Station T1 · Nv 3 · 100 ações" */
             whereLabel: [
-              where,
-              recipe.skillLevel ? `Nv ${recipe.skillLevel}` : null,
+              where.place ?? 'sem estação',
+              where.level ? `Nv ${where.level}` : null,
               `${numberFormat.format(recipe.actionsRequired)} ações`,
             ]
               .filter(Boolean)
@@ -481,6 +570,8 @@ export function present(
       ...s,
       item: item(s.itemId),
       recipe: graph.recipes.get(s.recipeId) ?? null,
+      /** Station (or tool) and level; a crop's planting, on Fertile Ground */
+      where: recipe ? whereOf(recipe, onFertileGround(recipe)) : null,
       recipes: recipesOf(s),
       wholeCrafts: wholeCrafts(s.crafts),
       wholeReadyCrafts: wholeCrafts(s.readyCrafts),
@@ -642,11 +733,12 @@ export function present(
         if (recipe)
           options.push({
             value: String(recipeId),
-            label: recipeLabel(recipe),
+            label: recipeLabel(recipe, onFertileGround(recipe)),
             selected: choice === String(recipeId),
           })
       }
     }
+    const nodeRecipe = n.recipeId ? graph.recipes.get(n.recipeId) : undefined
     return {
       item: item(n.itemId),
       needed: n.needed,
@@ -657,6 +749,7 @@ export function present(
       reason: n.reason,
       reasonLabel: n.reason ? REASONS[n.reason] : null,
       recipe: n.recipeId ? (graph.recipes.get(n.recipeId) ?? null) : null,
+      where: nodeRecipe ? whereOf(nodeRecipe, onFertileGround(nodeRecipe)) : null,
       options,
       owned: state.owned[n.itemId] ?? null,
       ownedSource: sources[n.itemId] ?? (state.owned[n.itemId] !== undefined ? 'manual' : null),
