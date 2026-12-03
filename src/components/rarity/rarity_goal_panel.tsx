@@ -9,8 +9,6 @@ import { addRarityBatch, destroyRarityBatch, updateRarityPiece } from '@/app/(ap
 
 interface RarityGoalPanelProps {
   planId: number
-  /** "Raridade: Sturdy Woven Shorts (Raro), só no tier final, lote 1 de 3 (até 50%)." */
-  line: string
   /** A set's pieces, each with its batch and whether it came out; empty for a single piece */
   pieces: { itemId: number; name: string; batch: number; chance: number; done: boolean }[]
   /**
@@ -31,7 +29,6 @@ interface RarityGoalPanelProps {
 /** A plan made on /rarity: its goal, a set's pieces ("Já saiu") and "Mais um lote" */
 export function RarityGoalPanel({
   planId,
-  line,
   pieces,
   next,
   href,
@@ -48,7 +45,6 @@ export function RarityGoalPanel({
     <Alert.Root status="info" mb="4">
       <Alert.Indicator />
       <Stack gap="2" flex="1">
-        <Alert.Title>{line}</Alert.Title>
         <Alert.Description>
           {pieces.length
             ? 'Marque as peças que já saíram na raridade: o próximo lote só acrescenta as que faltam.'

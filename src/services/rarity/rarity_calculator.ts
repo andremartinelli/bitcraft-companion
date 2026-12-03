@@ -512,7 +512,6 @@ export async function rarityGoalSummary(planId: number) {
   if (!goal?.pieces.length) return null
   // A batch per chance step up to the chosen chance: no need to simulate
   const steps = CHANCE_STEPS.filter((step) => step <= goal.chance)
-  const furthest = Math.max(...goal.pieces.map((p) => p.batches))
   const name = goalName(goal)
   const waiting = goal.pieces.filter((p) => !p.done && p.batches < steps.length)
   const open = goal.pieces.filter((p) => !p.done)
@@ -537,7 +536,6 @@ export async function rarityGoalSummary(planId: number) {
     },
     rungs,
     undoBatchId: undo?.id ?? null,
-    line: goalLine(name, goal.rarity, goal.strategy, furthest, steps.length, steps[furthest - 1]),
     /** Only for a set: each piece, its batch and whether it came out */
     pieces:
       goal.pieces.length > 1

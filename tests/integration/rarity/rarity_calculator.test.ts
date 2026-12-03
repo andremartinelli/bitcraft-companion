@@ -81,10 +81,7 @@ describe('rarity calculator', () => {
     const panel = await calculate(toCalculatorState(plan), { playerIds: [], claimIds: [] })
     expect(panel.materials.map((m) => m.item.name)).toContain('Rough Wood Trunk')
 
-    expect(await rarityGoalSummary(plan.id)).toMatchObject({
-      line: 'Raridade: Sturdy Woven Shorts (Raro), só no tier final, lote 1 de 3 (até 50%).',
-      next: { batch: 2, chance: 75 },
-    })
+    expect(await rarityGoalSummary(plan.id)).toMatchObject({ next: { batch: 2, chance: 75 } })
 
     expect(await addRarityBatch(plan, userId)).toBeNull()
     const second = (await findPlan(plan.id))!
@@ -135,10 +132,10 @@ describe('rarity calculator', () => {
     expect(plan.name).toBe('Set de cloth T3 (Raro)')
     expect((await targetsOf(plan.id)).filter((t) => /^(9120|10120)x/.test(t))).toHaveLength(2)
 
-    const summary = (await rarityGoalSummary(plan.id))!
-    expect(summary.line).toBe(
+    expect(plan.notes).toBe(
       'Raridade: Set de cloth T3 (Raro), só no tier final, lote 1 de 3 (até 50%).'
     )
+    const summary = (await rarityGoalSummary(plan.id))!
     expect(summary.href).toBe('/rarity?set=cloth&tier=3&rarity=2&chance=90')
     expect(summary.pieces.map((p) => [p.name, p.batch, p.done])).toEqual([
       ['Sturdy Woven Shorts', 1, false],
