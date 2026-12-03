@@ -174,7 +174,7 @@ describe('rarity calculator', () => {
     const summary = (await rarityGoalSummary(plan.id))!
     expect(summary.chance.lines).toHaveLength(3)
     expect(summary.chance.current).toBe(0)
-    expect(summary.canUndo).toBe(false)
+    expect(summary.undoBatchId).toBeNull()
     const ladder = (await findLadder(await idOf(9125)))!
     expect(summary.rungs.map((r) => r.tier)).toEqual(ladder.tiers.map((t) => t.tier))
     expect(summary.rungs.at(-1)!.itemIds).toHaveLength(2)
@@ -187,11 +187,11 @@ describe('rarity calculator', () => {
 
     expect(await addRarityBatch(plan, userId)).toBeNull()
     const after = (await rarityGoalSummary(plan.id))!
-    expect(after.canUndo).toBe(true)
+    expect(after.undoBatchId).not.toBeNull()
     expect(after.chance.current).toBe(1)
 
     // The shorts came out; the shirt is the lowest batch left
-    expect(await undoRarityBatch((await findPlan(plan.id))!, userId)).toBeNull()
+    expect(await undoLatest(plan.id)).toBeNull()
     await addRarityBatch((await findPlan(plan.id))!, userId)
     const shorts = (await rarityGoalSummary(plan.id))!.pieces[0].itemId
     await setRarityPieceDone(plan.id, shorts, true)
@@ -209,6 +209,12 @@ describe('rarity calculator', () => {
       })
     ).toEqual({ error: 'Esse item não chega a essa raridade.' })
   })
+
+  // The batch the page shows: the plan's latest history row (0 when none)
+  async function undoLatest(planId: number) {
+    const row = await db.planRarityBatch.findFirst({ where: { planId }, orderBy: { id: 'desc' } })
+    return undoRarityBatch((await findPlan(planId))!, userId, row?.id ?? 0)
+  }
 
   describe('undo', () => {
     async function planOf(subject: Parameters<typeof createRarityPlan>[1]['subject']) {
@@ -235,7 +241,7 @@ describe('rarity calculator', () => {
       expect(await addRarityBatch((await findPlan(planId))!, userId)).toBeNull()
       expect(await historyOf(planId)).toHaveLength(1)
 
-      expect(await undoRarityBatch((await findPlan(planId))!, userId)).toBeNull()
+      expect(await undoLatest(planId)).toBeNull()
       expect(await targetsOf(planId)).toEqual(first)
       expect((await findPlan(planId))!.notes).toBe(notes)
       expect(await batchesOf(planId)).toEqual([1])
@@ -248,14 +254,12 @@ describe('rarity calculator', () => {
       await addRarityBatch((await findPlan(planId))!, userId)
       await addRarityBatch((await findPlan(planId))!, userId)
       expect(await batchesOf(planId)).toEqual([3])
-      expect(await undoRarityBatch((await findPlan(planId))!, userId)).toBeNull()
+      expect(await undoLatest(planId)).toBeNull()
       expect(await batchesOf(planId)).toEqual([2])
-      expect(await undoRarityBatch((await findPlan(planId))!, userId)).toBeNull()
+      expect(await undoLatest(planId)).toBeNull()
       expect(await batchesOf(planId)).toEqual([1])
       expect(await targetsOf(planId)).toEqual(first)
-      expect(await undoRarityBatch((await findPlan(planId))!, userId)).toBe(
-        'Este plano não tem lote para voltar.'
-      )
+      expect(await undoLatest(planId)).toBe('Este plano não tem lote para voltar.')
     })
 
     test('a piece marked "já saiu" goes back too and stays done', async () => {
@@ -267,7 +271,7 @@ describe('rarity calculator', () => {
         await db.planRarityPiece.findMany({ where: { planId }, orderBy: { itemId: 'asc' } })
       )[0]
       await setRarityPieceDone(planId, shorts.itemId, true)
-      expect(await undoRarityBatch((await findPlan(planId))!, userId)).toBeNull()
+      expect(await undoLatest(planId)).toBeNull()
       const pieces = await db.planRarityPiece.findMany({
         where: { planId },
         orderBy: { itemId: 'asc' },
@@ -282,8 +286,22 @@ describe('rarity calculator', () => {
       const planId = await planOf({ itemId: await idOf(9126) })
       await addRarityBatch((await findPlan(planId))!, userId)
       await db.planItem.updateMany({ where: { planId }, data: { quantity: 1 } })
-      expect(await undoRarityBatch((await findPlan(planId))!, userId)).toBeNull()
+      expect(await undoLatest(planId)).toBeNull()
       expect(await batchesOf(planId)).toEqual([1])
+    })
+
+    test('undo with a batch the page saw, after another one was added: refused, nothing changes', async () => {
+      const planId = await planOf({ itemId: await idOf(9126) })
+      await addRarityBatch((await findPlan(planId))!, userId)
+      const seen = (await historyOf(planId))[0]
+      await addRarityBatch((await findPlan(planId))!, userId)
+      const targets = await targetsOf(planId)
+      expect(await undoRarityBatch((await findPlan(planId))!, userId, seen.id)).toBe(
+        'Outro lote acabou de mudar neste plano.'
+      )
+      expect(await historyOf(planId)).toHaveLength(2)
+      expect(await batchesOf(planId)).toEqual([3])
+      expect(await targetsOf(planId)).toEqual(targets)
     })
 
     test('the same row undone twice: the second loses the race', async () => {

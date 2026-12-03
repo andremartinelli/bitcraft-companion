@@ -133,19 +133,22 @@ export function strategyReport(
   memo: Map<string, Simulation | null> = simulationCache
 ): StrategyReport {
   const reports: PieceReport[] = []
+  // The batch math of pieces with the same simulation is the same: do it once per call
+  const solvents = new Map<string, number[]>()
+  const math = new Map<string, { batches: Batch[]; average: Omit<Batch, 'chance'> } | null>()
   for (const piece of pieces) {
     const key = simulationKey(piece, target, strategy)
-    if (!memo.has(key))
-      memo.set(key, simulate({ ...piece, target, strategy, runs: RUNS, seed: SEED }))
-    const simulation = memo.get(key)!
-    const batches = simulation && batchesFor(simulation, chance, pieces.length)
-    if (!simulation || !batches) break
-    reports.push({
-      ...piece,
-      batches,
-      average: averages(simulation),
-      solventIds: simulation.solventIds,
-    })
+    if (!math.has(key)) {
+      if (!memo.has(key))
+        memo.set(key, simulate({ ...piece, target, strategy, runs: RUNS, seed: SEED }))
+      const simulation = memo.get(key)!
+      const batches = simulation && batchesFor(simulation, chance, pieces.length)
+      math.set(key, simulation && batches ? { batches, average: averages(simulation) } : null)
+      if (simulation) solvents.set(key, simulation.solventIds)
+    }
+    const done = math.get(key)
+    if (!done) break
+    reports.push({ ...piece, ...done, solventIds: solvents.get(key)! })
   }
   const tooUnlikely = reports.length < pieces.length
   const tiers = tiersOf(pieces)
@@ -457,8 +460,11 @@ function hrefOf(goal: RarityGoal) {
 }
 
 /** One rung per tier of the pieces: its rule, its pieces and the Recrafts and Scraps the plan has there */
-async function rungsOf(goal: RarityGoal, noun: 'ferramenta' | 'peça'): Promise<RungInput[]> {
-  const ladders = await Promise.all(goal.pieces.map((p) => findLadder(p.itemId)))
+function rungsOf(
+  goal: RarityGoal,
+  noun: 'ferramenta' | 'peça',
+  ladders: (Ladder | null)[]
+): RungInput[] {
   if (ladders.some((ladder) => !ladder)) return []
   const pieces = goal.pieces.map((p, index) => ({
     ladder: ladders[index]!,
@@ -511,11 +517,12 @@ export async function rarityGoalSummary(planId: number) {
   const waiting = goal.pieces.filter((p) => !p.done && p.batches < steps.length)
   const open = goal.pieces.filter((p) => !p.done)
   const noun = goal.quickPlan === 'tools' ? 'ferramenta' : 'peça'
-  const [rungs, undo, first] = await Promise.all([
-    rungsOf(goal, noun),
+  const [ladders, undo] = await Promise.all([
+    Promise.all(goal.pieces.map((p) => findLadder(p.itemId))),
     lastRarityBatch(planId),
-    findLadder(goal.pieces[0].itemId),
   ])
+  const rungs = rungsOf(goal, noun, ladders)
+  const first = ladders[0]
   return {
     howTo: first ? howTo(first, goal.rarity, goal.strategy) : [],
     chance: {
@@ -529,7 +536,7 @@ export async function rarityGoalSummary(planId: number) {
       current: open.length ? Math.min(...open.map((p) => p.batches)) - 1 : steps.length - 1,
     },
     rungs,
-    canUndo: undo !== null,
+    undoBatchId: undo?.id ?? null,
     line: goalLine(name, goal.rarity, goal.strategy, furthest, steps.length, steps[furthest - 1]),
     /** Only for a set: each piece, its batch and whether it came out */
     pieces:
@@ -609,10 +616,13 @@ export async function addRarityBatch(
  */
 export async function undoRarityBatch(
   plan: Pick<PlanWithState, 'id' | 'notes' | 'items' | 'buildings' | 'choices' | 'ownedItems'>,
-  userId: number
+  userId: number,
+  batchId: number
 ): Promise<string | null> {
   const [goal, row] = await Promise.all([findRarityGoal(plan.id), lastRarityBatch(plan.id)])
   if (!goal?.pieces.length || !row) return 'Este plano não tem lote para voltar.'
+  // Only the batch the person saw: someone else may have added or undone one since
+  if (row.id !== batchId) return 'Outro lote acabou de mudar neste plano.'
   const ladders = await Promise.all(goal.pieces.map((p) => findLadder(p.itemId)))
   if (ladders.some((ladder) => !ladder)) return 'Uma das peças não existe mais no jogo.'
   const report = strategyReport(

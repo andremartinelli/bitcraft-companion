@@ -22,8 +22,8 @@ interface RarityGoalPanelProps {
   href: string
   /** The chance after each batch, in words, and the step the plan is on */
   chance: { lines: string[]; current: number }
-  /** Whether a batch can be taken back */
-  canUndo: boolean
+  /** The latest batch, the one "Voltar um lote" takes back; null when none is left */
+  undoBatchId: number | null
   /** The strategy's rules, written once */
   howTo: string[]
 }
@@ -36,7 +36,7 @@ export function RarityGoalPanel({
   next,
   href,
   chance,
-  canUndo,
+  undoBatchId,
   howTo,
 }: RarityGoalPanelProps) {
   const [pending, startTransition] = useTransition()
@@ -112,12 +112,12 @@ export function RarityGoalPanel({
                 : 'O plano já tem todos os lotes até a chance escolhida.'}
             </Text>
           )}
-          {canUndo && (
+          {undoBatchId !== null && (
             <Button
               size="sm"
               variant="outline"
               disabled={pending}
-              onClick={() => run(() => destroyRarityBatch(planId))}
+              onClick={() => run(() => destroyRarityBatch(planId, undoBatchId))}
             >
               Voltar um lote
             </Button>

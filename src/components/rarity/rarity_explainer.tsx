@@ -26,10 +26,10 @@ export function RarityExplainer() {
       </DetailsSummary>
       <List.Root as="ul" textStyle="sm" ps="5" gap="1" pb="2">
         <List.Item>
-          A raridade sobe ao fabricar o tier seguinte: a chance de sair acima de Comum é 30% para
-          Incomum, 15% para Raro, 7,5% para Épico, 3,75% para Lendário e 1,875% para Mítico. Cada
-          tier tem um teto: T2 até Incomum, T3 até Raro, T4 até Épico, T5 até Lendário e T6 em
-          diante até Mítico.
+          A raridade sobe ao fabricar o tier seguinte, no máximo um nível por craft: a peça sai um
+          nível acima da usada com 30% de chance se ela é Comum, 15% se Incomum, 7,5% se Rara, 3,75%
+          se Épica e 1,875% se Lendária. Cada tier tem um teto: T2 até Incomum, T3 até Raro, T4 até
+          Épico, T5 até Lendário e T6 em diante até Mítico.
         </List.Item>
         <List.Item>
           O Scrap desmancha a peça e devolve a sucata do tier. O Recraft sorteia a peça de novo com
