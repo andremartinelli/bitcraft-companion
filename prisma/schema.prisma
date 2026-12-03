@@ -541,6 +541,9 @@ model ExtractionRecipe {
   id           Int              @id @default(autoincrement())
   source       ExtractionSource @default(resource)
   gameId       Int              @map("game_id")
+  /// The resource gathered (resource_desc id), what BitJita's map marks; null for an enemy, whose
+  /// gameId is already its type. Null until the first import after the column came (2026-12-03)
+  resourceId   Int?             @map("resource_id")
   verb         String
   skillId      Int?             @map("skill_id")
   skill        Skill?           @relation(fields: [skillId], references: [id])
