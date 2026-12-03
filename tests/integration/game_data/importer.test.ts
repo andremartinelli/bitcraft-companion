@@ -278,6 +278,17 @@ describe('game data importer', () => {
     expect([gone.removedAt !== null, gone.costs.length]).toEqual([true, 2])
   })
 
+  test('a recipe imported before that now requires "The Art of Cheating" is marked', async () => {
+    await importTables()
+
+    const tables = fixtureTables()
+    const recipe = tables.crafting_recipe_desc.find((r) => r.id === 103)!
+    recipe.required_knowledges = [12345]
+    await importTables(tables)
+
+    expect((await recipeWith('crafting', 103)).removedAt).not.toBeNull()
+  })
+
   test('a gathering that left the game is marked, and comes back', async () => {
     await importTables()
 

@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vitest'
 import { buildLadder } from '@/services/rarity/ladder'
-import { addBatch, batchTargets, clearWinner, goalLine, howTo } from '@/services/rarity/plan_state'
+import {
+  addBatch,
+  batchTargets,
+  clearWinner,
+  goalLine,
+  howTo,
+  rungRule,
+} from '@/services/rarity/plan_state'
 import { emptyState } from '@/services/calculator/state_params'
 import { piece, solvent, wovenShorts } from './fixtures'
 
@@ -54,10 +61,31 @@ describe('texts', () => {
 
   test('the how-to names the tiers and what goes up', () => {
     const final = howTo(ladder, 2, 'final').join('\n')
-    expect(final).toContain('Rough Woven Shorts')
-    expect(final).toContain('Raro')
+    expect(final).toContain('Rough')
+    expect(final).toContain('Rara')
     const steps = howTo(ladder, 2, 'ladder').join('\n')
-    expect(steps).toContain('Simple Woven Shorts, só sobe a que sair Incomum')
+    expect(steps).toMatch(/só sobe a que sair Incomum/i)
+    expect(howTo(ladder, 2, 'ladder').filter((s) => s.includes('Recraft')).length).toBe(1)
+  })
+
+  test('the middle rung uses the feminine rarity', () => {
+    const ladder4 = buildLadder(wovenShorts(4))!
+    expect(rungRule(ladder4, 2, 3, 'ladder')[0]).toMatch(/só sobe a que sair Rara\./i)
+  })
+
+  test('the rule of each rung', () => {
+    expect(rungRule(ladder, 0, 2, 'ladder')[0]).toBe(
+      'Fabrique. No T1 toda peça sai Comum: todas sobem para o degrau 2.'
+    )
+    const mid = rungRule(ladder, 1, 2, 'ladder').join('\n')
+    expect(mid).toMatch(/só sobe a que sair Incomum/i)
+    expect(mid).toContain('Recraft')
+    const midFinal = rungRule(ladder, 1, 2, 'final').join('\n')
+    expect(midFinal).toMatch(/todas sobem, qualquer raridade/i)
+    expect(midFinal).not.toContain('Recraft')
+    const top = rungRule(ladder, 2, 2, 'ladder')[0]
+    expect(top).toMatch(/só com as Simple que saíram Incomuns/i)
+    expect(top).toMatch(/pare quando sair Rara/i)
   })
 })
 

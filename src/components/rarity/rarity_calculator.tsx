@@ -20,6 +20,7 @@ import {
 import { useState, useTransition, type ReactNode } from 'react'
 import { createRarityPlan } from '@/app/(app)/rarity/actions'
 import { ItemIcon } from '@/components/items/item_icon'
+import { ChanceLines, RarityExplainer } from '@/components/rarity/rarity_explainer'
 import { useUrlFilters } from '@/components/search/use_url_filters'
 import { formatNumber } from '@/lib/format'
 import { CHANCE_STEPS } from '@/services/rarity/batches'
@@ -48,6 +49,10 @@ interface RarityCalculatorProps {
   tiers: TierView[]
   solventNames: Record<number, string>
   strategies: StrategyView[]
+  /** The chance after each batch, in words */
+  chanceLines: string[]
+  /** A set's chance per piece, or null for a single piece */
+  introPieceChance: string | null
   inventoryControls: ReactNode
 }
 
@@ -259,6 +264,8 @@ export function RarityCalculator({
   tiers,
   solventNames,
   strategies,
+  chanceLines,
+  introPieceChance,
   inventoryControls,
 }: RarityCalculatorProps) {
   const { update, pending } = useUrlFilters()
@@ -322,6 +329,7 @@ export function RarityCalculator({
         {set
           ? `Quanto fabricar para ter ${chance}% de chance de tirar as ${pieceCount} peças de ${name} em ${rarityName(target)}, todas elas.`
           : `Quanto fabricar para ter ${chance}% de chance de tirar pelo menos uma ${top.name} ${rarityName(target)}.`}{' '}
+        {introPieceChance && `${introPieceChance} `}
         Cada lote leva a chance ao próximo degrau; o plano começa com o lote 1 e o botão &quot;Mais
         um lote&quot; do plano acrescenta o seguinte.{' '}
         {scrap.length
@@ -330,6 +338,8 @@ export function RarityCalculator({
               .join(', ')}.`
           : 'Você não tem sucata desses tiers no inventário.'}
       </Text>
+      <ChanceLines lines={chanceLines} />
+      <RarityExplainer />
       {inventoryControls}
       <SimpleGrid columns={{ base: 1, lg: 2 }} gap="4">
         {strategies.map((view) => (

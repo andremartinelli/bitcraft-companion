@@ -8,6 +8,7 @@ import { setRarityPieceDone } from '@/models/plan_rarity_goal'
 import {
   addRarityBatch as addBatch,
   createRarityPlan as createPlan,
+  undoRarityBatch as undoBatch,
 } from '@/services/rarity/rarity_calculator'
 import { planIdSchema } from '@/validators/plan'
 import { rarityPieceSchema, rarityPlanSchema } from '@/validators/rarity'
@@ -42,6 +43,31 @@ export async function addRarityBatch(id: number): Promise<RarityFormState> {
   if (!plan) return { error: 'Este plano não existe mais. Ele pode ter sido apagado.' }
   try {
     const error = await addBatch(plan, user.id)
+    if (error) return { error }
+  } catch (error) {
+    const message = saveErrorMessage(error)
+    if (message === null) throw error
+    return { error: message }
+  }
+  refresh()
+  return { error: null }
+}
+
+/**
+ * DELETE /plans/[id]/rarity_batches: "Voltar um lote" takes the last batch
+ * the person saw back, down to batch 1. Then the page shows it.
+ */
+export async function destroyRarityBatch(id: number, batchId: number): Promise<RarityFormState> {
+  const user = await requireUser()
+  const planId = planIdSchema.safeParse(id)
+  // Someone else's plan answers as a deleted one, like in updatePlan
+  const plan = planId.success ? await findPlanFor(planId.data, user.id) : null
+  if (!plan) return { error: 'Este plano não existe mais. Ele pode ter sido apagado.' }
+  // The batch the person saw: another click may have changed which one is the latest
+  const seen = planIdSchema.safeParse(batchId)
+  if (!seen.success) return { error: 'Outro lote acabou de mudar neste plano.' }
+  try {
+    const error = await undoBatch(plan, user.id, seen.data)
     if (error) return { error }
   } catch (error) {
     const message = saveErrorMessage(error)

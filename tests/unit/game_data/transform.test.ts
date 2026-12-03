@@ -2,10 +2,12 @@ import { describe, expect, test } from 'vitest'
 import {
   GameDataFormatError,
   resolveRecipeName,
+  toConstructionRecipeRows,
   toCraftingRecipeRows,
   toItemListRows,
   toItemRows,
   toTravelerTaskRows,
+  toTravelerTradeRows,
   verbOf,
 } from '@/services/game_data/transform'
 import { fixtureTables } from '../../helpers/game_data'
@@ -46,6 +48,86 @@ describe('game data transform', () => {
       'Deed: Rough Bonnet - Stylish Blue',
       'Rough Plank',
     ])
+  })
+
+  test('leaves out the crafting recipes that require "The Art of Cheating"', () => {
+    const [recipe] = fixtureTables().crafting_recipe_desc
+    const rows = toCraftingRecipeRows(
+      [
+        { ...recipe, id: 1, required_knowledges: [12345] },
+        { ...recipe, id: 2, required_knowledges: [1259124032] },
+        { ...recipe, id: 3, required_knowledges: [] },
+      ],
+      new Map()
+    )
+    expect(rows.map((row) => row.gameId)).toEqual([2, 3])
+  })
+
+  test('leaves out the constructions and shop offers that require "The Art of Cheating"', () => {
+    const tables = fixtureTables()
+    const [building] = tables.construction_recipe_desc
+    const [offer] = tables.traveler_trade_order_desc
+    const cheat = { required_knowledges: [12345] }
+
+    const buildings = toConstructionRecipeRows(
+      [
+        { ...building, id: 1, ...cheat },
+        { ...building, id: 2 },
+        // The Farming Field: players build it for the rice seedlings
+        { ...building, id: 3, ...cheat, building_description_id: 1031 },
+      ],
+      new Map()
+    )
+    const offers = toTravelerTradeRows([
+      { ...offer, id: 1, ...cheat },
+      { ...offer, id: 2 },
+    ])
+    expect([buildings.map((row) => row.gameId), offers.map((row) => row.gameId)]).toEqual([
+      [2, 3],
+      [2],
+    ])
+  })
+
+  test('the retired "Grow" from seeds becomes a planting with the guide\'s numbers', () => {
+    const [recipe] = fixtureTables().crafting_recipe_desc
+    const stack = (item_id: number, quantity: number) => ({ item_id, quantity, item_type: 'Item' })
+    const grow = (id: number, inputs: ReturnType<typeof stack>[]) => ({
+      ...recipe,
+      id,
+      name: 'Grow {0}',
+      required_knowledges: [12345],
+      hide_without_required_knowledge: true,
+      building_requirement: { building_type: 99, tier: 1 },
+      consumed_item_stacks: inputs,
+      crafted_item_stacks: [stack(30, 1)],
+    })
+    const names = new Map([
+      ['item:10', 'Infused Wispweave Seeds'],
+      ['item:20', 'Infused Fertilizer'],
+      ['item:11007', 'Water Bucket'],
+      ['item:30', 'Infused Wispweave Plant'],
+      ['item:31', 'Fine Wispweave Plant'],
+    ] as const)
+    const rows = toCraftingRecipeRows(
+      [grow(1, [stack(10, 1), stack(20, 1)]), grow(2, [stack(31, 5), stack(20, 1)])],
+      new Map(names)
+    )
+
+    expect(rows).toHaveLength(1)
+    const [planting] = rows
+    expect(planting).toMatchObject({
+      gameId: 1,
+      name: 'Grow Infused Wispweave Plant',
+      verb: 'Grow',
+      buildingTypeId: null,
+      hiddenWithoutKnowledge: false,
+      inputs: [
+        { key: 'item:10', quantity: 5 },
+        { key: 'item:20', quantity: 3 },
+        { key: 'item:11007', quantity: 1 },
+      ],
+      outputs: [{ key: 'item:30', quantity: 5 }],
+    })
   })
 
   test("turns a random output's weights into chances, as the game rolls them", () => {
