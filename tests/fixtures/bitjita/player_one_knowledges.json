@@ -1,0 +1,13 @@
+{
+  "key": "secondary",
+  "label": "Secondary Knowledge",
+  "hydrated": true,
+  "total": 3,
+  "acquired": 2,
+  "discovered": 1,
+  "entries": [
+    { "id": 7002, "state": "Acquired", "name": "Construction Tasks Tier 2" },
+    { "id": 7101, "state": "Acquired", "name": "CarpentryLevel10Stats" },
+    { "id": 7003, "state": "Discovered", "name": "Construction Tasks Tier 3" }
+  ]
+}

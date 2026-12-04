@@ -45,16 +45,7 @@ function TaskRow({ task }: { task: BoardTask }) {
   )
 }
 
-function TravelerCard({
-  traveler,
-  tasks,
-  notice = false,
-}: {
-  traveler: TravelerBoard
-  tasks: BoardTask[]
-  /** Say when the tier comes from the level, not from quests */
-  notice?: boolean
-}) {
+function TravelerCard({ traveler, tasks }: { traveler: TravelerBoard; tasks: BoardTask[] }) {
   return (
     <Box p="3" borderWidth="1px" rounded="l2" bg="bg">
       <HStack gap="2" wrap="wrap" mb="1">
@@ -62,14 +53,9 @@ function TravelerCard({
           {traveler.name}
         </Heading>
         <Text textStyle="sm" color="fg.muted">
-          {traveler.skill} nível {traveler.level} · T{traveler.tier}
+          {traveler.skill} nível {traveler.level}
         </Text>
       </HStack>
-      {notice && !traveler.tierFromQuests && (
-        <Text textStyle="xs" color="fg.muted" mb="1">
-          As tasks de cada criatura exigem a quest dela.
-        </Text>
-      )}
       {tasks.map((task) => (
         <TaskRow key={task.id} task={task} />
       ))}
@@ -79,7 +65,7 @@ function TravelerCard({
 
 /**
  * The tasks page: on top the tasks the character has now; below, every task
- * of its tier in each traveler's skill
+ * each traveler can give it
  */
 export function TaskBoard({ travelers, read }: { travelers: TravelerBoard[]; read: boolean }) {
   const withCurrent = travelers.filter((traveler) => traveler.current.length > 0)
@@ -106,12 +92,12 @@ export function TaskBoard({ travelers, read }: { travelers: TravelerBoard[]; rea
           Podem aparecer
         </Heading>
         <Text textStyle="sm" color="fg.muted">
-          Todas as tasks do tier que as suas quests liberaram em cada viajante (a quest de cada tier
-          pede um nível na habilidade dele). Os viajantes também pedem, às vezes, tasks de tiers
-          abaixo.
+          Todas as tasks que cada viajante pode sortear para o seu personagem, pela regra do jogo: o
+          nível dele na habilidade e o que as quests dele liberaram (a quest de cada tier libera as
+          tasks desse tier; as de dois tiers abaixo saem).
         </Text>
         {travelers.map((traveler) => (
-          <TravelerCard key={traveler.name} traveler={traveler} tasks={traveler.possible} notice />
+          <TravelerCard key={traveler.name} traveler={traveler} tasks={traveler.possible} />
         ))}
       </Stack>
     </Stack>

@@ -213,24 +213,52 @@ export interface TravelerTaskRow {
   traveler: string | null
   skillId: number
   minLevel: number
+  maxLevel: number
   tier: number
   description: string
+  requiredKnowledgeIds: number[]
+  blockingKnowledgeIds: number[]
   inputs: StackRow[]
 }
 
 /** The tier of a skill level, and so of the tasks that take it: 20 → T2 ... 100 → T10, below 20 → T1 */
 export const levelTier = (level: number) => Math.min(10, Math.max(1, Math.floor(level / 10)))
 
+/** The top skill level (services/tasks/skill_level) */
+const MAX_LEVEL = 120
+
+const isIdList = (value: unknown) =>
+  Array.isArray(value) && value.every((id) => Number.isInteger(id))
+
 /**
  * Travelers' tasks (traveler_task_desc): the items each one asks for. The
- * traveler is the NPC (npc_desc) whose tasks give XP in the task's skill.
+ * traveler is the NPC (npc_desc) whose tasks give XP in the task's skill. The
+ * knowledges come from traveler_task_knowledge_requirement_desc: a task
+ * without a row there has no knowledge rule.
  */
-export function toTravelerTaskRows(tasks: RawRow[], npcs: RawRow[]): TravelerTaskRow[] {
+export function toTravelerTaskRows(
+  tasks: RawRow[],
+  npcs: RawRow[],
+  knowledgeRequirements: RawRow[]
+): TravelerTaskRow[] {
   const travelers = new Map<number, string>(
     npcs.flatMap((npc: RawRow) =>
       (npc.task_skill_check ?? []).map((skillId: number) => [skillId, npc.name])
     )
   )
+  const knowledges = new Map<number, RawRow>()
+  for (const raw of knowledgeRequirements) {
+    if (
+      typeof raw.traveler_task_id !== 'number' ||
+      !isIdList(raw.required_knowledges) ||
+      !isIdList(raw.blocking_knowledges)
+    ) {
+      throw new GameDataFormatError(
+        `traveler_task_knowledge_requirement_desc: linha sem traveler_task_id, required_knowledges ou blocking_knowledges (${raw.traveler_task_id})`
+      )
+    }
+    knowledges.set(raw.traveler_task_id, raw)
+  }
   return tasks.map((raw) => {
     const level = raw.level_requirement
     if (
@@ -243,13 +271,17 @@ export function toTravelerTaskRows(tasks: RawRow[], npcs: RawRow[]): TravelerTas
       )
     }
     const minLevel = level.min_level ?? 1
+    const rule = knowledges.get(raw.id)
     return {
       gameId: raw.id,
       traveler: travelers.get(level.skill_id) ?? null,
       skillId: level.skill_id,
       minLevel,
+      maxLevel: level.max_level ?? MAX_LEVEL,
       tier: levelTier(minLevel),
       description: raw.description ?? '',
+      requiredKnowledgeIds: rule?.required_knowledges ?? [],
+      blockingKnowledgeIds: rule?.blocking_knowledges ?? [],
       inputs: (raw.required_items as RawStack[]).map((s) => ({
         key: stackKey(s),
         quantity: s.quantity,
@@ -304,55 +336,6 @@ export function toTravelerTradeRows(orders: RawRow[]): TravelerTradeRow[] {
         })),
       },
     ]
-  })
-}
-
-export interface TaskTierUnlockRow {
-  /** quest_chain_desc id */
-  questChainGameId: number
-  skillId: number
-  tier: number
-}
-
-const ROMAN: Record<string, number> = {
-  II: 2,
-  III: 3,
-  IV: 4,
-  V: 5,
-  VI: 6,
-  VII: 7,
-  VIII: 8,
-  IX: 9,
-  X: 10,
-}
-
-/**
- * The quests that unlock a tier of a traveler's tasks (quest_chain_desc): each
- * one rewards a knowledge item named "Unlock Tier <roman> <skill> Tasks" and
- * asks for a level in that skill. Tier I needs no quest. Hunting (Ramparte)
- * unlocks its tasks per creature instead, so it has none of these.
- */
-export function toTaskTierUnlockRows(chains: RawRow[], items: RawRow[]): TaskTierUnlockRow[] {
-  const unlockTiers = new Map<number, number>()
-  for (const item of items) {
-    const tier = ROMAN[/^Unlock Tier ([IVX]+) .+ Tasks$/.exec(item.name ?? '')?.[1] ?? '']
-    if (tier) unlockTiers.set(item.id, tier)
-  }
-  return chains.flatMap((raw) => {
-    if (
-      typeof raw.id !== 'number' ||
-      !Array.isArray(raw.rewards) ||
-      !Array.isArray(raw.requirements)
-    ) {
-      throw new GameDataFormatError(
-        `quest_chain_desc: linha sem id, rewards ou requirements (${raw.id})`
-      )
-    }
-    const tier = raw.rewards
-      .map((reward: RawRow) => unlockTiers.get(reward.ItemStack_?.item_id))
-      .find(Boolean)
-    const skillId = raw.requirements.find((r: RawRow) => r.Level_)?.Level_.skill_id
-    return tier && typeof skillId === 'number' ? [{ questChainGameId: raw.id, skillId, tier }] : []
   })
 }
 

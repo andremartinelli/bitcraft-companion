@@ -33,7 +33,7 @@ export default async function TasksPage() {
     <>
       <PageHeader
         title="Tasks"
-        description="As tasks dos viajantes (não as quests): as que o seu personagem tem agora e as que podem aparecer no tier dele em cada viajante, com quanto você tem de cada item."
+        description="As tasks dos viajantes (não as quests): as que o seu personagem tem agora e as que cada viajante pode dar a ele, com quanto você tem de cada item."
         actions={
           <>
             {board && board.scope.people.length + board.scope.claims.length > 1 && (
