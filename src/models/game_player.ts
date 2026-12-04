@@ -37,6 +37,15 @@ export async function playerNames(ids: number[]) {
   return ids.map((id) => ({ gamePlayerId: id, name: names.get(id) ?? '?' }))
 }
 
+/** The account's character as BitJita knows it (entityId); null when it has none */
+export async function accountPlayerEntityId(userId: number): Promise<string | null> {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { gamePlayer: { select: { entityId: true } } },
+  })
+  return user?.gamePlayer?.entityId ?? null
+}
+
 /** The account's character; null when it has none */
 export async function findAccountPlayer(userId: number) {
   const user = await db.user.findUnique({ where: { id: userId }, select: { gamePlayer: true } })

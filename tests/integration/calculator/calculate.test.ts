@@ -65,6 +65,28 @@ describe('calculation as the page shows it', () => {
     expect(panel.doneCount).toBe(0)
   })
 
+  test("what is gathered links to BitJita's map, with the character of whoever looks", async () => {
+    const plank = await itemId('item', 1030)
+    const trunk = await itemId('cargo', 1010)
+    const state = { ...emptyState(), targets: [{ itemId: plank, quantity: 10 }] }
+    const marks = 'res=70'
+
+    // Only the trunk comes from the world: the crafted items have no link
+    const anonymous = await calculate(state, charactersOnly([]))
+    expect(Object.keys(anonymous.mapUrls)).toEqual([String(trunk)])
+    expect(anonymous.mapUrls[trunk]).toMatch(new RegExp(`^https://bitjita.com/map#l=.*&${marks}$`))
+
+    // One they already have keeps its 📍: its card still shows in "Coletar"
+    const owned = await calculate({ ...state, owned: { [trunk]: 10 } }, charactersOnly([]))
+    expect(owned.mapUrls[trunk]).toBe(anonymous.mapUrls[trunk])
+
+    const { userId } = await addBothPlayers()
+    const mine = await calculate(state, charactersOnly([]), userId)
+    expect(mine.mapUrls[trunk]).toMatch(
+      new RegExp(`^https://bitjita.com/map#5/6400/8744&l=.*&${marks}&pid=100000000000000001$`)
+    )
+  })
+
   test('an item a later round takes as it is: "Faça só" where it is transformed, "Vai para" on its cards', async () => {
     const plank = await itemId('item', 1030)
     const stripped = await itemId('item', 1020)

@@ -5,6 +5,7 @@ import { ItemDetails } from '@/components/items/item_details'
 import { bitjitaMapUrl } from '@/lib/bitjita_map'
 import { formatNumber, formatPercent } from '@/lib/format'
 import { requireUser } from '@/lib/session'
+import { accountPlayerEntityId } from '@/models/game_player'
 import { consumingRecipes, findActiveItem, mapSources, producingRecipes } from '@/models/item'
 import { hasRarity } from '@/models/rarity_ladder'
 import { db } from '@/lib/db'
@@ -43,9 +44,7 @@ export default async function ItemPage({ params }: ItemPageProps) {
     db.gamePlayer.count({ where: { id: { in: scope.playerIds }, lastSyncedAt: { not: null } } }),
     hasRarity(item.id),
     mapSources(item.id),
-    user.gamePlayerId
-      ? db.gamePlayer.findUnique({ where: { id: user.gamePlayerId }, select: { entityId: true } })
-      : null,
+    accountPlayerEntityId(user.id),
   ])
   // "Você tem" once the account's character was read
   const stock = synced ? await itemStock(item.id, scope) : null
@@ -72,7 +71,7 @@ export default async function ItemPage({ params }: ItemPageProps) {
       consumers={consumers.map((recipe) => ({ recipe }))}
       stock={stock}
       rarity={rarity}
-      mapUrl={bitjitaMapUrl(sources, player?.entityId ?? null)}
+      mapUrl={bitjitaMapUrl(sources, player)}
     />
   )
 }
