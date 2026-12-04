@@ -148,7 +148,7 @@ describe('seeds the harvest gives back', () => {
     expect(defaultProducer(graph, B_SEED)?.recipeId).toBe(75)
   })
 
-  test('only the plantings of the tiers the plan uses, the seeds not made', () => {
+  test('without the farm, the seeds a planting takes are made: by the Upgrade, in T1 from wild seeds', () => {
     const state = {
       ...emptyState(),
       targets: [
@@ -157,17 +157,15 @@ describe('seeds the harvest gives back', () => {
       ],
     }
     const result = plan(graph, state)
-    // One whole planting each: 25 filament for the 10 they take
+    // One whole planting each (25 filament for the 10 they take); 5 Simple seeds by
+    // the Upgrade take 25 Basic, and with the 5 the Basic planting takes, 4 wild plantings
     expect(result.steps.map((s) => [s.recipeId, s.crafts])).toEqual([
+      [75, 4],
       [76, 1],
+      [4936, 5],
       [163, 1],
     ])
-    const seeds = nodes(result.trees).filter((n) => n.itemId === B_SEED || n.itemId === S_SEED)
-    expect(seeds.map((n) => [n.itemId, n.reason, n.needed])).toEqual([
-      [B_SEED, 'replanted', 5],
-      [S_SEED, 'replanted', 5],
-    ])
-    expect(result.materials.map((m) => m.itemId).sort()).toEqual([FERTILIZER, WATER].sort())
+    expect(result.farms).toEqual([])
     expect(result.warnings).toEqual([])
   })
 
@@ -367,6 +365,96 @@ describe('seeds an ingredient takes, multiplied on the farm (farmSeeds)', () => 
     const chosen = plan(graph, catalyst(CATALYST, { choices: { [B_SEED]: 75 } }), farmed)
     expect(chosen.steps.map((s) => s.recipeId)).toContain(75)
     expect(chosen.farms).toEqual([])
+  })
+
+  // A crop's own plantings are plantings of its seeds' farm, whose seeds come back
+  const crop = (itemId: number, quantity: number, owned: Record<number, number> = {}) => ({
+    ...emptyState(),
+    targets: [{ itemId, quantity }],
+    owned,
+  })
+
+  test("a crop's planting seeds in T1: 5 wild seeds start the farm", () => {
+    // 50 filament: 2 plantings of 5 Basic seeds
+    const result = plan(graph, crop(B_FILAMENT, 50), farmed)
+    expect(result.steps.map((s) => [s.recipeId, s.crafts])).toEqual([[76, 2]])
+    const seed = nodes(result.trees).find((n) => n.itemId === B_SEED)!
+    expect([seed.reason, seed.needed, seed.missing]).toEqual(['farmed', 10, 10])
+    // 5 wild → 8, plant 1 → 11, plant 1: the wild planting and the crop's 2, in 3 waits
+    expect(farmOf(result, B_SEED)).toMatchObject({
+      crops: 2,
+      start: { kind: 'wild', itemId: WILD, quantity: 5 },
+      plantings: 3,
+      cycles: 3,
+    })
+    // 6 fertilizer in the crop's step, 3 for the wild planting
+    expect(amounts(result)).toEqual({ [B_SEED]: 10, [WILD]: 5, [FERTILIZER]: 9, [WATER]: 2 })
+  })
+
+  test("a crop's planting seeds in T2: 5 by the Upgrade start the farm", () => {
+    // 100 filament: 4 plantings, 20 Simple seeds
+    const result = plan(graph, crop(S_FILAMENT, 100), farmed)
+    expect(result.farms.map((f) => [f.seedId, f.crops, f.plantings, f.cycles])).toEqual([
+      // 5 → 8, plant 1 → 11, plant 2
+      [S_SEED, 4, 4, 3],
+      [B_SEED, 0, 7, 4],
+    ])
+    expect(farmOf(result, S_SEED).start).toEqual({ kind: 'upgrade', recipeId: 4936, quantity: 5 })
+    expect(result.steps.map((s) => [s.recipeId, s.crafts, s.round])).toEqual([
+      [4936, 5, 1],
+      [163, 4, 2],
+    ])
+    // Fertilizer: 10 for the Upgrade, 12 in the crop's step, 21 for the Basic farm
+    expect(amounts(result)).toMatchObject({ [S_SEED]: 20, [FERTILIZER]: 43 })
+  })
+
+  test("seeds they have start a crop's farm; all of them, no farm", () => {
+    const some = plan(graph, crop(S_FILAMENT, 100, { [S_SEED]: 7 }), farmed)
+    // 7 → plant 1 → 10 → plant 2 → plant 1
+    expect(some.farms).toMatchObject([{ seedId: S_SEED, owned: 7, start: null, cycles: 3 }])
+    expect(some.steps.map((s) => s.recipeId)).toEqual([163])
+    const all = plan(graph, crop(S_FILAMENT, 100, { [S_SEED]: 20 }), farmed)
+    expect(all.farms).toEqual([])
+    expect(nodes(all.trees).find((n) => n.itemId === S_SEED)!.reason).toBe('owned')
+  })
+
+  test('a crop and an ingredient share one farm per seed', () => {
+    const state = {
+      ...emptyState(),
+      targets: [
+        { itemId: CATALYST, quantity: 1 },
+        { itemId: B_FILAMENT, quantity: 25 },
+      ],
+    }
+    // 10 seeds to keep and 1 planting: 5 wild → 8, plant 1 → 11
+    expect(plan(graph, state, farmed).farms).toMatchObject([
+      { seedId: B_SEED, needed: 15, crops: 1, plantings: 2, cycles: 2 },
+    ])
+  })
+
+  test("the planting's seed card shows its farm", () => {
+    const state = crop(B_FILAMENT, 50)
+    const panel = present(graph, state, plan(graph, state, farmed))
+    const card = panel.rounds
+      .flatMap((r) => r.steps)
+      .find((s) => s.itemId === B_FILAMENT)!
+      .inputs.find((i) => i.item.id === B_SEED)!
+    expect(card.seedLines).toEqual([
+      'Multiplique na fazenda: plante e replante',
+      '1º plantio: 5 Wild Fiberplant Seeds',
+      'Cada plantio: 5 sementes + 3 Fertilizer + 1 Water Bucket (o balde volta) → ≈ 8; plante em Fertile Ground',
+      '3 plantios em 3 ciclos de 5 min ≈ 15 min de espera',
+      'O fertilizante (9 Fertilizer) está nas Etapas',
+    ])
+  })
+
+  test("the wait limit starts a crop's farm with more seeds", () => {
+    // No limit: 3 cycles of 30 min for T2, 4 of 5 min below: 110 min
+    const result = plan(graph, crop(S_FILAMENT, 100), { farmSeeds: true, farmWaitMinutes: 60 })
+    const wait = (seedId: number) =>
+      (result.farms.find((f) => f.seedId === seedId)?.cycles ?? 0) * (seedId === S_SEED ? 30 : 5)
+    expect(wait(S_SEED) + wait(B_SEED)).toBeLessThanOrEqual(60)
+    expect(farmOf(result, S_SEED)).toMatchObject({ crops: 4, limited: true })
   })
 
   test('seeds as the target are made; the seeds their Upgrade takes farm', () => {

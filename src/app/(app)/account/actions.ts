@@ -140,7 +140,7 @@ export async function updateOtherSteps(input: unknown) {
   refresh()
 }
 
-/** PATCH /account/ingredient_seeds: the seeds an ingredient takes, farmed or made by the Upgrade */
+/** PATCH /account/ingredient_seeds: the seeds a plan takes and they don't have, farmed or made by the Upgrade */
 export async function updateIngredientSeeds(input: unknown) {
   const user = await requireUser()
   const mode = ingredientSeedsSchema.safeParse(input)
