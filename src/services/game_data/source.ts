@@ -26,6 +26,9 @@ export const GAME_TABLES = [
   'placeable_placement_desc',
   'placeable_interaction_desc',
   'placeable_growth_desc',
+  // Resources born from others, for the map ("Onde encontrar")
+  'resource_desc',
+  'resource_growth_recipe_desc',
 ] as const
 
 export type GameTable = (typeof GAME_TABLES)[number]

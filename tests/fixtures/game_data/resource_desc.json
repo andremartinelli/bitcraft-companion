@@ -1,0 +1,26 @@
+[
+  {
+    "id": 70,
+    "name": "Rough Tree",
+    "tier": 1,
+    "tag": "Tree",
+    "on_destroy_yield_resource_id": 0,
+    "on_destroy_yield_resource_chance": 1
+  },
+  {
+    "id": 71,
+    "name": "Rough Wood Pile",
+    "tier": 1,
+    "tag": "Wood Pile",
+    "on_destroy_yield_resource_id": 0,
+    "on_destroy_yield_resource_chance": 1
+  },
+  {
+    "id": 72,
+    "name": "Ancient Chest",
+    "tier": 1,
+    "tag": "Chest",
+    "on_destroy_yield_resource_id": 0,
+    "on_destroy_yield_resource_chance": 1
+  }
+]

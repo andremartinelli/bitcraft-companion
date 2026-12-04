@@ -375,6 +375,47 @@ export function toExtractionRecipeRows(recipes: RawRow[]): ExtractionRecipeRow[]
   })
 }
 
+export interface ResourceOriginRow {
+  /** The resource born (resource_desc id) */
+  resourceId: number
+  /** The resource it is born from */
+  originId: number
+  cause: 'depletion' | 'growth'
+  /** From 0 to 1 */
+  chance: number
+}
+
+/**
+ * Resources born from others, which may not exist on their own in the world:
+ * a depleted resource may leave another in its place (resource_desc's
+ * on_destroy_yield_resource_id, with its chance) and a resource can grow into
+ * another (resource_growth_recipe_desc). Id 0 is none.
+ */
+export function toResourceOriginRows(resources: RawRow[], growths: RawRow[]): ResourceOriginRow[] {
+  const rows: ResourceOriginRow[] = [
+    ...resources.map((raw) => ({
+      resourceId: raw.on_destroy_yield_resource_id,
+      originId: raw.id,
+      cause: 'depletion' as const,
+      chance: raw.on_destroy_yield_resource_chance,
+    })),
+    ...growths.map((raw) => ({
+      resourceId: raw.grown_resource_id,
+      originId: raw.resource_id,
+      cause: 'growth' as const,
+      chance: raw.grown_resource_chance,
+    })),
+  ]
+  for (const row of rows) {
+    if ([row.resourceId, row.originId, row.chance].some((n) => typeof n !== 'number')) {
+      throw new GameDataFormatError(
+        `resource_desc/resource_growth_recipe_desc: origem de recurso sem id ou chance (${row.originId})`
+      )
+    }
+  }
+  return rows.filter((row) => row.resourceId !== 0 && row.originId !== 0)
+}
+
 const extractedStacks = (stacks: { item_stack: RawStack }[]) =>
   stacks.map(({ item_stack: stack }) => ({ key: stackKey(stack), quantity: stack.quantity }))
 

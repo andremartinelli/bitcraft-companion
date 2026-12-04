@@ -562,6 +562,30 @@ model ExtractionRecipeOutput {
   @@map("extraction_recipe_outputs")
 }
 
+/// How a resource is born from another: left where the other was depleted, or grown from it
+enum ResourceOriginCause {
+  depletion
+  growth
+
+  @@map("resource_origin_cause")
+}
+
+/// A resource born from another, by the game's resource ids (what BitJita's map marks): Garnet Sand,
+/// depleted, may leave an Inactive Fine Gypsite Pit, which grows into a Fine Gypsite Pit. From
+/// resource_desc (on_destroy_yield_resource_*) and resource_growth_recipe_desc. Nothing points at
+/// these rows: each import replaces them all
+model ResourceOrigin {
+  id         Int                 @id @default(autoincrement())
+  resourceId Int                 @map("resource_id")
+  originId   Int                 @map("origin_id")
+  cause      ResourceOriginCause
+  /// From 0 to 1
+  chance     Float
+
+  @@unique([resourceId, originId, cause])
+  @@map("resource_origins")
+}
+
 // ------------------------------------------------------------------ plans
 
 /// A named calculator state. It belongs to whoever created it (created_by_id), who

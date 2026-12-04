@@ -7,11 +7,12 @@ import {
   toCraftingRecipeRows,
   toItemListRows,
   toItemRows,
+  toResourceOriginRows,
   toTravelerTaskRows,
   toTravelerTradeRows,
   verbOf,
 } from '@/services/game_data/transform'
-import { fixtureTables } from '../../helpers/game_data'
+import { fixtureTables, withResourceOrigins } from '../../helpers/game_data'
 
 describe('game data transform', () => {
   test('resolves {0} to the first output and {1} to the first input', () => {
@@ -190,6 +191,29 @@ describe('game data transform', () => {
     ])
     expect(tannedPelt.possibilities.map((p) => p.probability)).toEqual([299 / 300, 1 / 300])
     expect(solo.possibilities.map((p) => p.probability)).toEqual([1])
+  })
+
+  test('a resource born from another: left by a depleted one or grown from one', () => {
+    const tables = withResourceOrigins()
+    const rows = toResourceOriginRows(tables.resource_desc, tables.resource_growth_recipe_desc)
+
+    expect(rows).toContainEqual({
+      resourceId: 93502474,
+      originId: 541862086,
+      cause: 'depletion',
+      chance: 0.1359,
+    })
+    expect(rows).toContainEqual({
+      resourceId: 1999373592,
+      originId: 93502474,
+      cause: 'growth',
+      chance: 1,
+    })
+    // Id 0 is none: the resources that leave nothing, the growth into nothing
+    expect(rows).toHaveLength(6)
+
+    delete tables.resource_desc[0].on_destroy_yield_resource_chance
+    expect(() => toResourceOriginRows(tables.resource_desc, [])).toThrow(GameDataFormatError)
   })
 
   test('stops on a recipe with two skill requirements', () => {

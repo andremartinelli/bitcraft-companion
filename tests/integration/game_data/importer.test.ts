@@ -9,6 +9,7 @@ import {
   importTables,
   withHunting,
   withInfusedWispweave,
+  withResourceOrigins,
 } from '../../helpers/game_data'
 
 const recipeWith = (kind: 'crafting' | 'construction', gameId: number) =>
@@ -33,12 +34,37 @@ describe('game data importer', () => {
       hunting: 0,
       travelerTasks: 4,
       travelerTrades: 3,
+      resourceOrigins: 0,
     })
     const same = await db.item.findMany({ where: { gameId: 1010 }, orderBy: { kind: 'desc' } })
     expect(same.map((i) => [i.kind, i.name, i.iconAssetName])).toEqual([
       ['cargo', 'Rough Wood Trunk', null],
       ['item', 'Rough Wood Log', 'GeneratedIcons/Items/RoughWoodLog'],
     ])
+  })
+
+  test('imports the resources born from others, replaced on every import', async () => {
+    const tables = withResourceOrigins()
+    await importTables(tables)
+    tables.resource_growth_recipe_desc.pop()
+    tables.resource_growth_recipe_desc.pop()
+    const summary = await importTables(tables)
+
+    expect(summary.counts.resourceOrigins).toBe(5)
+    const origins = await db.resourceOrigin.findMany({
+      select: { resourceId: true, originId: true, cause: true, chance: true },
+    })
+    expect(origins).toHaveLength(5)
+    expect(origins).toContainEqual({
+      resourceId: 93502474,
+      originId: 541862086,
+      cause: 'depletion',
+      chance: 0.1359,
+    })
+    // Cracked no longer grows Hardened
+    expect(origins).not.toContainEqual(
+      expect.objectContaining({ originId: 1688237161, cause: 'growth' })
+    )
   })
 
   test('stores resolved names, requirements and stacks', async () => {
