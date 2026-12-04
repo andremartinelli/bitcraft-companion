@@ -121,27 +121,43 @@ export interface MapSources {
 
 /**
  * The active gatherings and hunts that give each item, directly or inside a
- * random output ("Onde encontrar"). An item only made by recipes is left out.
+ * random output ("Onde encontrar"), and the resources each of those is born
+ * from, all the way up (resource_origins): a Fine Gypsite Pit only grows from
+ * the pit that depleted Garnet Sand may leave, so Smooth Gypsite marks the
+ * Garnet Sand too. An item only made by recipes is left out.
  */
 export async function mapSourcesByItem(itemIds: number[]): Promise<Map<number, MapSources>> {
   if (!itemIds.length) return new Map()
   const rows = await db.$queryRaw<
     { item_id: number; source: 'resource' | 'enemy'; map_id: number | null }[]
   >`
-    SELECT DISTINCT given.item_id, e.source::text AS source,
-           CASE WHEN e.source = 'enemy' THEN e.game_id ELSE e.resource_id END AS map_id
-    FROM extraction_recipes e
-    JOIN extraction_recipe_outputs eo ON eo.extraction_recipe_id = e.id
-    JOIN items o ON o.id = eo.item_id
-    JOIN LATERAL (
-      SELECT eo.item_id
+    WITH RECURSIVE gathered AS (
+      SELECT DISTINCT given.item_id, e.source::text AS source,
+             CASE WHEN e.source = 'enemy' THEN e.game_id ELSE e.resource_id END AS map_id
+      FROM extraction_recipes e
+      JOIN extraction_recipe_outputs eo ON eo.extraction_recipe_id = e.id
+      JOIN items o ON o.id = eo.item_id
+      JOIN LATERAL (
+        SELECT eo.item_id
+        UNION
+        SELECT pi.item_id FROM item_lists l
+        JOIN item_list_possibilities p ON p.item_list_id = l.id
+        JOIN item_list_possibility_items pi ON pi.possibility_id = p.id
+        WHERE l.id = o.item_list_id AND l.removed_at IS NULL
+      ) given ON true
+      WHERE e.removed_at IS NULL AND given.item_id = ANY(${itemIds}::int[])
+    ),
+    -- UNION drops the rows already found: the origins' cycles (Cracked → Exposed →
+    -- Hardened → Cracked Quarry Rock) end there
+    resources AS (
+      SELECT item_id, map_id FROM gathered WHERE source = 'resource'
       UNION
-      SELECT pi.item_id FROM item_lists l
-      JOIN item_list_possibilities p ON p.item_list_id = l.id
-      JOIN item_list_possibility_items pi ON pi.possibility_id = p.id
-      WHERE l.id = o.item_list_id AND l.removed_at IS NULL
-    ) given ON true
-    WHERE e.removed_at IS NULL AND given.item_id = ANY(${itemIds}::int[])
+      SELECT r.item_id, o.origin_id FROM resources r
+      JOIN resource_origins o ON o.resource_id = r.map_id
+    )
+    SELECT item_id, 'resource' AS source, map_id FROM resources
+    UNION
+    SELECT item_id, source, map_id FROM gathered WHERE source = 'enemy'
     ORDER BY map_id`
   const byItem = new Map<number, MapSources>()
   for (const row of rows) {
