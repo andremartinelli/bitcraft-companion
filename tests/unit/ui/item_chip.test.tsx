@@ -1,5 +1,4 @@
 import { ChakraProvider } from '@chakra-ui/react'
-import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, test } from 'vitest'
 import { ItemChip } from '@/components/items/item_chip'
@@ -8,10 +7,9 @@ import { system } from '@/components/ui/theme'
 const item = { id: 8673, name: 'Pyrelite Ore Chunk', tier: 2, rarity: null, iconAssetName: null }
 const render = (props: { mapUrl?: string }) =>
   renderToString(
-    createElement(ChakraProvider, {
-      value: system,
-      children: createElement(ItemChip, { item, ...props }),
-    })
+    <ChakraProvider value={system}>
+      <ItemChip item={item} {...props} />
+    </ChakraProvider>
   )
 const links = (html: string) => [...html.matchAll(/<a [^>]*>/g)].map((match) => match[0])
 
