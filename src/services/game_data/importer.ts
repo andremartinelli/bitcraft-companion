@@ -1,6 +1,7 @@
 import { Prisma } from '@/generated/prisma/client.ts'
 import { db, type Db } from '@/lib/db'
 import { buildRecipeGraph, loadGraphRows, serializeGraph } from '@/services/calculator/recipe_graph'
+import { toPlantingRows } from '@/services/game_data/plantings'
 import type { GameDataSource, RawRow } from '@/services/game_data/source'
 import {
   itemKey,
@@ -9,14 +10,12 @@ import {
   toCraftingRecipeRows,
   toExtractionRecipeRows,
   toHuntingRows,
-  toTaskTierUnlockRows,
   toTravelerTaskRows,
   toTravelerTradeRows,
   toItemListRows,
   toItemRows,
   type ClaimTechRow,
   type ExtractionRecipeRow,
-  type TaskTierUnlockRow,
   type TravelerTaskRow,
   type TravelerTradeRow,
   type ItemKey,
@@ -99,9 +98,12 @@ export default class GameDataImporter {
       extraction: await source.read('extraction_recipe_desc'),
       enemies: await source.read('enemy_desc'),
       travelerTasks: await source.read('traveler_task_desc'),
+      taskKnowledges: await source.read('traveler_task_knowledge_requirement_desc'),
       npcs: await source.read('npc_desc'),
-      questChains: await source.read('quest_chain_desc'),
       trades: await source.read('traveler_trade_order_desc'),
+      placements: await source.read('placeable_placement_desc'),
+      interactions: await source.read('placeable_interaction_desc'),
+      growths: await source.read('placeable_growth_desc'),
     }
 
     // Transform everything first: a format error must stop the import before any write.
@@ -111,8 +113,9 @@ export default class GameDataImporter {
       tables.buildings.map((b: RawRow) => [b.id, b.name])
     )
     const listRows = toItemListRows(tables.lists)
+    const plantingRows = toPlantingRows(tables.placements, tables.interactions, tables.growths)
     const recipeRows = [
-      ...toCraftingRecipeRows(tables.crafting, names),
+      ...toCraftingRecipeRows(tables.crafting, names, plantingRows),
       ...toConstructionRecipeRows(tables.construction, buildingNames),
     ]
     const claimTechRows = toClaimTechRows(tables.claimTechs)
@@ -120,8 +123,11 @@ export default class GameDataImporter {
       ...toExtractionRecipeRows(tables.extraction),
       ...toHuntingRows(tables.enemies),
     ]
-    const travelerTaskRows = toTravelerTaskRows(tables.travelerTasks, tables.npcs)
-    const taskTierUnlockRows = toTaskTierUnlockRows(tables.questChains, tables.items)
+    const travelerTaskRows = toTravelerTaskRows(
+      tables.travelerTasks,
+      tables.npcs,
+      tables.taskKnowledges
+    )
     const travelerTradeRows = toTravelerTradeRows(tables.trades)
 
     return this.client.$transaction(
@@ -165,7 +171,6 @@ export default class GameDataImporter {
 
         this.onProgress(`Tasks dos viajantes (${travelerTaskRows.length})`)
         await upsertTravelerTasks(tx, travelerTaskRows, itemIds, stamp, summary)
-        await upsertTaskTierUnlocks(tx, taskTierUnlockRows, stamp)
 
         this.onProgress(`Lojas dos viajantes (${travelerTradeRows.length})`)
         await upsertTravelerTrades(tx, travelerTradeRows, itemIds, lookups, stamp, summary)
@@ -177,11 +182,15 @@ export default class GameDataImporter {
         await markRemoved(tx, 'claim_techs', stamp)
         await markRemoved(tx, 'extraction_recipes', stamp)
         await markRemoved(tx, 'traveler_tasks', stamp)
-        await markRemoved(tx, 'task_tier_unlocks', stamp)
         await markRemoved(tx, 'traveler_trades', stamp)
 
         this.onProgress('Grafo de receitas da calculadora')
-        const graph = buildRecipeGraph(await loadGraphRows(tx))
+        // The crops' growth only goes into the graph: no table of their own
+        const plantings = plantingRows.flatMap((row) => {
+          const seedId = itemIds.get(row.seed.key)
+          return seedId === undefined ? [] : [{ seedId, growMinutes: row.growMinutes }]
+        })
+        const graph = buildRecipeGraph({ ...(await loadGraphRows(tx)), plantings })
         await tx.recipeGraphSnapshot.create({
           data: { importId: record.id, data: serializeGraph(graph) },
         })
@@ -198,7 +207,6 @@ export default class GameDataImporter {
           extractionRecipes: extractionRows.filter((row) => row.source === 'resource').length,
           hunting: extractionRows.filter((row) => row.source === 'enemy').length,
           travelerTasks: travelerTaskRows.length,
-          taskTierUnlocks: taskTierUnlockRows.length,
           travelerTrades: travelerTradeRows.length,
         }
         // finished_at last: the app switches to this import (and its graph) only now
@@ -540,19 +548,28 @@ async function upsertTravelerTasks(
     traveler: row.traveler,
     skill_id: row.skillId,
     min_level: row.minLevel,
+    max_level: row.maxLevel,
     tier: row.tier,
     description: row.description,
+    required_knowledge_ids: row.requiredKnowledgeIds,
+    blocking_knowledge_ids: row.blockingKnowledgeIds,
   }))
   await tx.$executeRaw`
-    INSERT INTO traveler_tasks (game_id, traveler, skill_id, min_level, tier, description,
+    INSERT INTO traveler_tasks (game_id, traveler, skill_id, min_level, max_level, tier, description,
+                                required_knowledge_ids, blocking_knowledge_ids,
                                 removed_at, last_import_id, created_at, updated_at)
-    SELECT r.game_id, r.traveler, r.skill_id, r.min_level, r.tier, r.description,
+    SELECT r.game_id, r.traveler, r.skill_id, r.min_level, r.max_level, r.tier, r.description,
+           r.required_knowledge_ids, r.blocking_knowledge_ids,
            NULL, ${stamp.importId}, ${stamp.now}, ${stamp.now}
     FROM jsonb_to_recordset(${rowsJson(values)}::jsonb) AS r(
-      game_id int, traveler text, skill_id int, min_level int, tier int, description text)
+      game_id int, traveler text, skill_id int, min_level int, max_level int, tier int,
+      description text, required_knowledge_ids int[], blocking_knowledge_ids int[])
     ON CONFLICT (game_id) DO UPDATE SET
       traveler = EXCLUDED.traveler, skill_id = EXCLUDED.skill_id,
-      min_level = EXCLUDED.min_level, tier = EXCLUDED.tier, description = EXCLUDED.description,
+      min_level = EXCLUDED.min_level, max_level = EXCLUDED.max_level, tier = EXCLUDED.tier,
+      description = EXCLUDED.description,
+      required_knowledge_ids = EXCLUDED.required_knowledge_ids,
+      blocking_knowledge_ids = EXCLUDED.blocking_knowledge_ids,
       removed_at = NULL, last_import_id = EXCLUDED.last_import_id, updated_at = EXCLUDED.updated_at`
 
   const taskIds = new Map(
@@ -573,23 +590,6 @@ async function upsertTravelerTasks(
     }
   }
   await insertStacks(tx, 'traveler_task_inputs', 'traveler_task_id', inputs)
-}
-
-async function upsertTaskTierUnlocks(tx: Tx, rows: TaskTierUnlockRow[], stamp: Stamp) {
-  const values = rows.map((row) => ({
-    quest_chain_game_id: row.questChainGameId,
-    skill_id: row.skillId,
-    tier: row.tier,
-  }))
-  await tx.$executeRaw`
-    INSERT INTO task_tier_unlocks (quest_chain_game_id, skill_id, tier,
-                                   removed_at, last_import_id, created_at, updated_at)
-    SELECT r.quest_chain_game_id, r.skill_id, r.tier, NULL, ${stamp.importId}, ${stamp.now}, ${stamp.now}
-    FROM jsonb_to_recordset(${rowsJson(values)}::jsonb) AS r(
-      quest_chain_game_id int, skill_id int, tier int)
-    ON CONFLICT (quest_chain_game_id) DO UPDATE SET
-      skill_id = EXCLUDED.skill_id, tier = EXCLUDED.tier,
-      removed_at = NULL, last_import_id = EXCLUDED.last_import_id, updated_at = EXCLUDED.updated_at`
 }
 
 async function upsertTravelerTrades(

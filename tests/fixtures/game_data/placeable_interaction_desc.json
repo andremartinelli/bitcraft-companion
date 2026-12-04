@@ -1,0 +1,259 @@
+[
+  {
+    "id": 803461021,
+    "verb_phrase": "Fertilizer",
+    "placeable_id": 185070584,
+    "required_knowledges": [],
+    "blocking_knowledges": [],
+    "consumed_item_stacks": [
+      {
+        "item_id": 3100001,
+        "quantity": 3,
+        "item_type": "Item",
+        "discovery_score": 0,
+        "consumption_chance": 1.0
+      }
+    ],
+    "output_item_stacks": [],
+    "tool_requirements": [
+      {
+        "tool_type": 9,
+        "level": 3,
+        "power": 1
+      }
+    ],
+    "level_requirements": [
+      {
+        "skill_id": 11,
+        "level": 30
+      }
+    ],
+    "experience_per_progress": [
+      {
+        "skill_id": 11,
+        "quantity": 240.0
+      }
+    ],
+    "time_requirement": 2.0,
+    "stamina_requirement": 0.75,
+    "tool_durability_lost": 0,
+    "range": 1,
+    "allow_use_hands": false,
+    "power_multiplier": 1.0,
+    "recipe_performance_id": 882,
+    "on_destroy_spawned_placeable_id": 0,
+    "on_destroy_spawned_placeable_chance": 0.0,
+    "on_destroy_outcomes": [
+      {
+        "probability": 1.0,
+        "placeable_id": 2048330349,
+        "radius_min": 0,
+        "radius_max": 0
+      }
+    ],
+    "self_buffs": [],
+    "tool_mesh_index": 0,
+    "on_destroy_yield": []
+  },
+  {
+    "id": 1653299792,
+    "verb_phrase": "Water",
+    "placeable_id": 2048330349,
+    "required_knowledges": [],
+    "blocking_knowledges": [],
+    "consumed_item_stacks": [
+      {
+        "item_id": 11007,
+        "quantity": 1,
+        "item_type": "Item",
+        "discovery_score": 0,
+        "consumption_chance": 1.0
+      }
+    ],
+    "output_item_stacks": [],
+    "tool_requirements": [
+      {
+        "tool_type": 9,
+        "level": 3,
+        "power": 1
+      }
+    ],
+    "level_requirements": [
+      {
+        "skill_id": 11,
+        "level": 30
+      }
+    ],
+    "experience_per_progress": [
+      {
+        "skill_id": 11,
+        "quantity": 120.0
+      }
+    ],
+    "time_requirement": 2.0,
+    "stamina_requirement": 0.75,
+    "tool_durability_lost": 0,
+    "range": 1,
+    "allow_use_hands": false,
+    "power_multiplier": 1.0,
+    "recipe_performance_id": 882,
+    "on_destroy_spawned_placeable_id": 0,
+    "on_destroy_spawned_placeable_chance": 0.0,
+    "on_destroy_outcomes": [
+      {
+        "probability": 1.0,
+        "placeable_id": 1411766020,
+        "radius_min": 0,
+        "radius_max": 0
+      }
+    ],
+    "self_buffs": [],
+    "tool_mesh_index": 0,
+    "on_destroy_yield": [
+      {
+        "item_id": 11006,
+        "quantity": 1,
+        "item_type": "Item",
+        "durability": 0
+      }
+    ]
+  },
+  {
+    "id": 1008562739,
+    "verb_phrase": "Harvest",
+    "placeable_id": 1314737934,
+    "required_knowledges": [],
+    "blocking_knowledges": [],
+    "consumed_item_stacks": [],
+    "output_item_stacks": [],
+    "tool_requirements": [
+      {
+        "tool_type": 9,
+        "level": 3,
+        "power": 1
+      }
+    ],
+    "level_requirements": [
+      {
+        "skill_id": 11,
+        "level": 30
+      }
+    ],
+    "experience_per_progress": [
+      {
+        "skill_id": 11,
+        "quantity": 9.6
+      }
+    ],
+    "time_requirement": 1.6,
+    "stamina_requirement": 0.75,
+    "tool_durability_lost": 0,
+    "range": 1,
+    "allow_use_hands": false,
+    "power_multiplier": 1.0,
+    "recipe_performance_id": 617,
+    "on_destroy_spawned_placeable_id": 0,
+    "on_destroy_spawned_placeable_chance": 0.0,
+    "on_destroy_outcomes": [],
+    "self_buffs": [],
+    "tool_mesh_index": 1,
+    "on_destroy_yield": [
+      {
+        "item_id": 3220023,
+        "quantity": 5,
+        "item_type": "Item",
+        "durability": 0
+      }
+    ]
+  },
+  {
+    "id": 1112243803,
+    "verb_phrase": "Pick Up Trap",
+    "placeable_id": 1065758328,
+    "required_knowledges": [],
+    "blocking_knowledges": [],
+    "consumed_item_stacks": [],
+    "output_item_stacks": [
+      {
+        "item_id": 1024230627,
+        "quantity": 1,
+        "item_type": "Item",
+        "durability": 0
+      }
+    ],
+    "tool_requirements": [],
+    "level_requirements": [
+      {
+        "skill_id": 9,
+        "level": 3
+      }
+    ],
+    "experience_per_progress": [
+      {
+        "skill_id": 9,
+        "quantity": 0.0
+      }
+    ],
+    "time_requirement": 1.0,
+    "stamina_requirement": 0.75,
+    "tool_durability_lost": 0,
+    "range": 1,
+    "allow_use_hands": true,
+    "power_multiplier": 1.0,
+    "recipe_performance_id": 403,
+    "on_destroy_spawned_placeable_id": 0,
+    "on_destroy_spawned_placeable_chance": 0.0,
+    "on_destroy_outcomes": [],
+    "self_buffs": [],
+    "tool_mesh_index": 0,
+    "on_destroy_yield": []
+  },
+  {
+    "id": 819511494,
+    "verb_phrase": "Collect",
+    "placeable_id": 1378988938,
+    "required_knowledges": [],
+    "blocking_knowledges": [],
+    "consumed_item_stacks": [],
+    "output_item_stacks": [
+      {
+        "item_id": 1,
+        "quantity": 1,
+        "item_type": "Cargo",
+        "durability": null
+      },
+      {
+        "item_id": 1024230627,
+        "quantity": 1,
+        "item_type": "Item",
+        "durability": 0
+      }
+    ],
+    "tool_requirements": [],
+    "level_requirements": [
+      {
+        "skill_id": 9,
+        "level": 3
+      }
+    ],
+    "experience_per_progress": [
+      {
+        "skill_id": 9,
+        "quantity": 200.0
+      }
+    ],
+    "time_requirement": 1.6,
+    "stamina_requirement": 0.75,
+    "tool_durability_lost": 0,
+    "range": 1,
+    "allow_use_hands": true,
+    "power_multiplier": 1.0,
+    "recipe_performance_id": 614,
+    "on_destroy_spawned_placeable_id": 0,
+    "on_destroy_spawned_placeable_chance": 0.0,
+    "on_destroy_outcomes": [],
+    "self_buffs": [],
+    "tool_mesh_index": 0,
+    "on_destroy_yield": []
+  }
+]

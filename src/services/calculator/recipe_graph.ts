@@ -2,6 +2,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import type { Prisma } from '@/generated/prisma/client.ts'
 import { db } from '@/lib/db'
 import { latestFinishedImport } from '@/models/game_data_import'
+import { growMinutes } from '@/services/calculator/seed_farm'
 import { PLANT_VERB } from '@/services/calculator/steps_view'
 
 export interface GraphItem {
@@ -57,6 +58,12 @@ export interface Purchase {
   needsQuest: boolean
 }
 
+/** A crop's growth in the game (placeable_* tables), by its seed: what it takes and gives is its Grow recipe */
+export interface Planting {
+  /** The wait once watered */
+  growMinutes: number
+}
+
 interface Possibility {
   probability: number
   items: Map<number, number>
@@ -85,7 +92,9 @@ export class RecipeGraph {
     /** What a traveler sells for Hex Coin, by item: the cheapest offer */
     public purchases: Map<number, Purchase> = new Map(),
     /** Our id of the Hex Coin item, when the game data has it */
-    public hexCoinId: number | null = null
+    public hexCoinId: number | null = null,
+    /** Crops whose harvest gives their seeds back, by seed */
+    public plantings: Map<number, Planting> = new Map()
   ) {}
 
   /**
@@ -99,27 +108,19 @@ export class RecipeGraph {
   }
 
   /**
-   * The seed a planting takes that the plant's harvest gives back, more of it
-   * than was planted (decided 2026-11-30): an Infused Wispweave Plant, husked,
-   * gives ≈ 1.6 Infused Wispweave Seeds for the 1 it took. A farm keeps its
-   * seeds, so a plan doesn't make them. `perPlant`: what one plant gives back.
+   * The seed a planting takes that its harvest gives back, more of it than
+   * was planted (decided 2026-11-30): 5 Infused Wispweave Seeds give 5
+   * Infused Wispweave Products, ≈ 8 seeds. A farm keeps its seeds, so a plan
+   * doesn't make them. `multiplier`: what each seed planted gives back.
    */
-  replantedSeed(recipeId: number, plantId: number): { itemId: number; perPlant: number } | null {
+  replantedSeed(recipeId: number): { itemId: number; multiplier: number } | null {
     const recipe = this.recipes.get(recipeId)
-    const grows = this.producers.get(plantId)?.find((p) => p.recipeId === recipeId)
-    if (recipe?.verb !== PLANT_VERB || !grows) return null
+    if (recipe?.verb !== PLANT_VERB) return null
     for (const input of recipe.inputs) {
-      // The harvest turns the plant into its seeds; another planting is no harvest
-      const perPlant = Math.max(
-        0,
-        ...(this.producers.get(input.itemId) ?? []).map((harvest) => {
-          const other = this.recipes.get(harvest.recipeId)
-          const takes =
-            other?.verb !== PLANT_VERB && other?.inputs.find((i) => i.itemId === plantId)
-          return takes ? harvest.yield / takes.quantity : 0
-        })
-      )
-      if (perPlant * grows.yield > input.quantity) return { itemId: input.itemId, perPlant }
+      const back = this.producers.get(input.itemId)?.find((p) => p.recipeId === recipeId)?.yield
+      if (back && back > input.quantity) {
+        return { itemId: input.itemId, multiplier: back / input.quantity }
+      }
     }
     return null
   }
@@ -128,26 +129,26 @@ export class RecipeGraph {
 
   /**
    * A seed a farm multiplies: the replanted seed of a planting (see
-   * replantedSeed). `multiplier`: the seeds a planting gives back for each
-   * one planted (≈ 1.6 for Wispweave and Embergrain, ≈ 1.8 for Starbulb).
+   * replantedSeed), what the planting takes, and its wait (`plantings`).
    */
   farmSeed(seedId: number): FarmSeed | null {
     if (!this.farmSeeds) {
       this.farmSeeds = new Map()
-      for (const [plantId, producers] of this.producers) {
-        for (const grows of producers) {
-          const seed = this.replantedSeed(grows.recipeId, plantId)
-          if (!seed || this.farmSeeds.has(seed.itemId)) continue
-          const planted = this.recipes
-            .get(grows.recipeId)!
-            .inputs.find((i) => i.itemId === seed.itemId)!
-          this.farmSeeds.set(seed.itemId, {
-            plantId,
-            recipeId: grows.recipeId,
-            perPlant: seed.perPlant,
-            multiplier: (seed.perPlant * grows.yield) / planted.quantity,
-          })
-        }
+      for (const recipe of this.recipes.values()) {
+        const seed = this.replantedSeed(recipe.id)
+        if (!seed || this.farmSeeds.has(seed.itemId)) continue
+        const fertilizer = recipe.inputs.filter(
+          (i) => this.items.get(i.itemId)?.tag === 'Fertilizer'
+        )
+        this.farmSeeds.set(seed.itemId, {
+          recipeId: recipe.id,
+          seeds: recipe.inputs.find((i) => i.itemId === seed.itemId)!.quantity,
+          fertilizer: fertilizer.reduce((sum, i) => sum + i.quantity, 0),
+          growMinutes:
+            this.plantings.get(seed.itemId)?.growMinutes ??
+            growMinutes(this.items.get(seed.itemId)?.tier ?? 0),
+          multiplier: seed.multiplier,
+        })
       }
     }
     return this.farmSeeds.get(seedId) ?? null
@@ -155,10 +156,12 @@ export class RecipeGraph {
 }
 
 export interface FarmSeed {
-  plantId: number
-  /** The planting */
+  /** The planting recipe: 5 seeds + 3 fertilizer + 1 Water Bucket → 5 Products */
   recipeId: number
-  perPlant: number
+  /** What a planting takes, its wait and the seeds it gives back per seed */
+  seeds: number
+  fertilizer: number
+  growMinutes: number
   multiplier: number
 }
 
@@ -210,6 +213,8 @@ export interface GraphRows {
     needs_quest: boolean
   }[]
   hexCoin: { id: number }[]
+  /** The crops' growth, from the import (no table of their own) */
+  plantings?: { seedId: number; growMinutes: number }[]
 }
 
 type Queryable = Pick<Prisma.TransactionClient, '$queryRaw'>
@@ -396,6 +401,18 @@ export function buildRecipeGraph(rows: GraphRows): RecipeGraph {
     producers.set(itemId, list)
   }
 
+  // Only the seeds a planting takes: not traps, surveyors...
+  const planted = new Set(
+    [...recipes.values()]
+      .flatMap((r) => (r.verb === PLANT_VERB ? r.inputs : []))
+      .map((i) => i.itemId)
+  )
+  const plantings = new Map<number, Planting>(
+    (rows.plantings ?? [])
+      .filter((row) => planted.has(row.seedId))
+      .map((row) => [row.seedId, { growMinutes: row.growMinutes }])
+  )
+
   const gathered = gatherersOf(rows.gathers, listGameIdOf, lists)
   return new RecipeGraph(
     items,
@@ -405,7 +422,8 @@ export function buildRecipeGraph(rows: GraphRows): RecipeGraph {
     gathered.direct,
     constructions,
     cheapestPurchases(rows.purchases),
-    rows.hexCoin[0]?.id ?? null
+    rows.hexCoin[0]?.id ?? null,
+    plantings
   )
 }
 
@@ -516,6 +534,8 @@ interface Snapshot {
   // The prices came later, without a new version: snapshots made before them still load (no prices)
   purchases?: [number, string, number, number, string | null, number | null, 0 | 1][]
   hexCoin?: number | null
+  // The crops' growth came later too: snapshots made before it use the constants (seed_farm.ts)
+  plantings?: [number, number][]
 }
 
 const packRecipe = (r: GraphRecipe): SnapshotRecipe => [
@@ -598,6 +618,7 @@ export function serializeGraph(graph: RecipeGraph): Uint8Array<ArrayBuffer> {
       p.needsQuest ? 1 : 0,
     ]),
     hexCoin: graph.hexCoinId,
+    plantings: [...graph.plantings].map(([seedId, p]) => [seedId, p.growMinutes]),
   }
   return new Uint8Array(gzipSync(JSON.stringify(snapshot)))
 }
@@ -645,7 +666,10 @@ export function deserializeGraph(data: Uint8Array): RecipeGraph {
         ]
       )
     ),
-    snapshot.hexCoin ?? null
+    snapshot.hexCoin ?? null,
+    new Map(
+      (snapshot.plantings ?? []).map(([seedId, minutes]) => [seedId, { growMinutes: minutes }])
+    )
   )
 }
 

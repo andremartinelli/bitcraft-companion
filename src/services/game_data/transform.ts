@@ -1,4 +1,5 @@
 import type { ItemKind, RecipeKind } from '@/generated/prisma/enums.ts'
+import type { PlantingRow } from '@/services/game_data/plantings'
 import type { RawRow } from '@/services/game_data/source'
 
 /**
@@ -110,46 +111,48 @@ export const isDeveloperRecipe = (raw: RawRow) =>
   (raw.required_knowledges ?? []).includes(CHEATING_KNOWLEDGE_ID)
 
 /**
+ * The crop plants (Infused Wispweave Plant...): only the retired "Grow {0}"
+ * make them, and only "Husk into {0}" takes them. In 1.0 the harvest gives
+ * the crop's Products directly (below), so no player ever holds one. Left out
+ * of the import with their Husk, so one imported before gets removed_at
+ * (decided 2026-12-03).
+ */
+const CROP_PLANT_TAGS = new Set(['Filament Plant', 'Grain Plant', 'Vegetable Plant'])
+
+export const isCropPlant = (raw: RawRow) => CROP_PLANT_TAGS.has(raw.tag)
+
+/**
  * Planting on Fertile Ground (decided 2026-12-03). In 1.0 Embergrain, Starbulb
  * and Wispweave grow in the world, and their "Grow {0}" on the Farming Field
- * are retired; the game data has no recipe for the new planting. Each retired
- * "Grow" from seeds (wild seeds too) becomes one with the numbers of a fan
- * guide, lavendell.town/guides/content/farming.md (read 2026-12-03; adjust
- * here by hand if the game changes): 5 seeds + 3 fertilizer of the tier +
- * 1 Water Bucket → 5 plants of the tier. The empty bucket comes back; what the
- * planting takes is the water. No building: Fertile Ground is paved once
- * (1 Basic Fertilizer per tile). Same game id, so choices of it still hold.
+ * are retired. Each retired "Grow" from seeds (wild seeds too) becomes the
+ * planting the game data has for its seeds (placeable_* tables,
+ * plantings.ts): 5 seeds + 3 fertilizer of the tier + 1 Water Bucket → 5
+ * "Products" of the crop, the item list with the crop and its seeds back. No
+ * Plant and no Husk. The harvest's rare drops (a Stunted Seed charm, 3 in
+ * 1000) stay out. The empty bucket comes back; what the planting takes is the
+ * water. No building: Fertile Ground is paved once (1 Basic Fertilizer per
+ * tile). Same game id, so choices of it still hold. Null when the game data
+ * has no planting for the seeds: the recipe leaves.
  */
-export const PLANTING = { seeds: 5, fertilizer: 3, waterBuckets: 1, plants: 5 }
-const WATER_BUCKET_ID = 11007
-
-function plantingOf(raw: RawRow, names: Map<ItemKey, string>): RawRow | null {
+function plantingOf(
+  raw: RawRow,
+  names: Map<ItemKey, string>,
+  plantings: Map<ItemKey, PlantingRow>
+): { inputs: StackRow[]; outputs: StackRow[] } | null {
   if (raw.name !== 'Grow {0}') return null
-  const stacks = raw.consumed_item_stacks as RawStack[]
-  const named = (suffix: string) => stacks.find((s) => names.get(stackKey(s))?.endsWith(suffix))
-  const seeds = named(' Seeds')
-  const fertilizer = named(' Fertilizer')
-  if (!seeds || !fertilizer) return null
-  return {
-    ...raw,
-    building_requirement: null,
-    hide_without_required_knowledge: false,
-    consumed_item_stacks: [
-      { ...seeds, quantity: PLANTING.seeds },
-      { ...fertilizer, quantity: PLANTING.fertilizer },
-      { item_id: WATER_BUCKET_ID, item_type: 'Item', quantity: PLANTING.waterBuckets },
-    ],
-    crafted_item_stacks: (raw.crafted_item_stacks as RawStack[]).map((s) => ({
-      ...s,
-      quantity: PLANTING.plants,
-    })),
-  }
+  const seeds = (raw.consumed_item_stacks as RawStack[]).find((s) =>
+    names.get(stackKey(s))?.endsWith(' Seeds')
+  )
+  const planting = seeds && plantings.get(stackKey(seeds))
+  const outputs = planting?.harvest.filter((s) => names.get(s.key)?.endsWith(' Products'))
+  if (!planting || !outputs?.length) return null
+  return { inputs: [planting.seed, ...planting.consumed], outputs }
 }
 
 export function toItemRows(items: RawRow[], cargo: RawRow[]): ItemRow[] {
   return [
     ...items
-      .filter((raw) => !isDeveloperItem(raw))
+      .filter((raw) => !isDeveloperItem(raw) && !isCropPlant(raw))
       .map((raw) => ({
         kind: 'item' as const,
         gameId: raw.id,
@@ -210,24 +213,52 @@ export interface TravelerTaskRow {
   traveler: string | null
   skillId: number
   minLevel: number
+  maxLevel: number
   tier: number
   description: string
+  requiredKnowledgeIds: number[]
+  blockingKnowledgeIds: number[]
   inputs: StackRow[]
 }
 
 /** The tier of a skill level, and so of the tasks that take it: 20 → T2 ... 100 → T10, below 20 → T1 */
 export const levelTier = (level: number) => Math.min(10, Math.max(1, Math.floor(level / 10)))
 
+/** The top skill level (services/tasks/skill_level) */
+const MAX_LEVEL = 120
+
+const isIdList = (value: unknown) =>
+  Array.isArray(value) && value.every((id) => Number.isInteger(id))
+
 /**
  * Travelers' tasks (traveler_task_desc): the items each one asks for. The
- * traveler is the NPC (npc_desc) whose tasks give XP in the task's skill.
+ * traveler is the NPC (npc_desc) whose tasks give XP in the task's skill. The
+ * knowledges come from traveler_task_knowledge_requirement_desc: a task
+ * without a row there has no knowledge rule.
  */
-export function toTravelerTaskRows(tasks: RawRow[], npcs: RawRow[]): TravelerTaskRow[] {
+export function toTravelerTaskRows(
+  tasks: RawRow[],
+  npcs: RawRow[],
+  knowledgeRequirements: RawRow[]
+): TravelerTaskRow[] {
   const travelers = new Map<number, string>(
     npcs.flatMap((npc: RawRow) =>
       (npc.task_skill_check ?? []).map((skillId: number) => [skillId, npc.name])
     )
   )
+  const knowledges = new Map<number, RawRow>()
+  for (const raw of knowledgeRequirements) {
+    if (
+      typeof raw.traveler_task_id !== 'number' ||
+      !isIdList(raw.required_knowledges) ||
+      !isIdList(raw.blocking_knowledges)
+    ) {
+      throw new GameDataFormatError(
+        `traveler_task_knowledge_requirement_desc: linha sem traveler_task_id, required_knowledges ou blocking_knowledges (${raw.traveler_task_id})`
+      )
+    }
+    knowledges.set(raw.traveler_task_id, raw)
+  }
   return tasks.map((raw) => {
     const level = raw.level_requirement
     if (
@@ -240,13 +271,17 @@ export function toTravelerTaskRows(tasks: RawRow[], npcs: RawRow[]): TravelerTas
       )
     }
     const minLevel = level.min_level ?? 1
+    const rule = knowledges.get(raw.id)
     return {
       gameId: raw.id,
       traveler: travelers.get(level.skill_id) ?? null,
       skillId: level.skill_id,
       minLevel,
+      maxLevel: level.max_level ?? MAX_LEVEL,
       tier: levelTier(minLevel),
       description: raw.description ?? '',
+      requiredKnowledgeIds: rule?.required_knowledges ?? [],
+      blockingKnowledgeIds: rule?.blocking_knowledges ?? [],
       inputs: (raw.required_items as RawStack[]).map((s) => ({
         key: stackKey(s),
         quantity: s.quantity,
@@ -301,55 +336,6 @@ export function toTravelerTradeRows(orders: RawRow[]): TravelerTradeRow[] {
         })),
       },
     ]
-  })
-}
-
-export interface TaskTierUnlockRow {
-  /** quest_chain_desc id */
-  questChainGameId: number
-  skillId: number
-  tier: number
-}
-
-const ROMAN: Record<string, number> = {
-  II: 2,
-  III: 3,
-  IV: 4,
-  V: 5,
-  VI: 6,
-  VII: 7,
-  VIII: 8,
-  IX: 9,
-  X: 10,
-}
-
-/**
- * The quests that unlock a tier of a traveler's tasks (quest_chain_desc): each
- * one rewards a knowledge item named "Unlock Tier <roman> <skill> Tasks" and
- * asks for a level in that skill. Tier I needs no quest. Hunting (Ramparte)
- * unlocks its tasks per creature instead, so it has none of these.
- */
-export function toTaskTierUnlockRows(chains: RawRow[], items: RawRow[]): TaskTierUnlockRow[] {
-  const unlockTiers = new Map<number, number>()
-  for (const item of items) {
-    const tier = ROMAN[/^Unlock Tier ([IVX]+) .+ Tasks$/.exec(item.name ?? '')?.[1] ?? '']
-    if (tier) unlockTiers.set(item.id, tier)
-  }
-  return chains.flatMap((raw) => {
-    if (
-      typeof raw.id !== 'number' ||
-      !Array.isArray(raw.rewards) ||
-      !Array.isArray(raw.requirements)
-    ) {
-      throw new GameDataFormatError(
-        `quest_chain_desc: linha sem id, rewards ou requirements (${raw.id})`
-      )
-    }
-    const tier = raw.rewards
-      .map((reward: RawRow) => unlockTiers.get(reward.ItemStack_?.item_id))
-      .find(Boolean)
-    const skillId = raw.requirements.find((r: RawRow) => r.Level_)?.Level_.skill_id
-    return tier && typeof skillId === 'number' ? [{ questChainGameId: raw.id, skillId, tier }] : []
   })
 }
 
@@ -481,25 +467,38 @@ function requirements(raw: RawRow, kind: RecipeKind | 'extraction') {
 
 const round = (value: number) => Math.round(value * 1000) / 1000
 
-export function toCraftingRecipeRows(recipes: RawRow[], names: Map<ItemKey, string>): RecipeRow[] {
-  return recipes
-    .flatMap((recipe) => {
-      if (!isDeveloperRecipe(recipe)) return [recipe]
-      const planting = plantingOf(recipe, names)
-      return planting ? [planting] : []
-    })
-    .map((raw) => {
-      const inputs = (raw.consumed_item_stacks as RawStack[]).map((s) => ({
-        key: stackKey(s),
-        quantity: s.quantity,
-      }))
-      const outputs = (raw.crafted_item_stacks as RawStack[]).map((s) => ({
-        key: stackKey(s),
-        quantity: s.quantity,
-      }))
-      const building = raw.building_requirement ?? null
+export function toCraftingRecipeRows(
+  recipes: RawRow[],
+  names: Map<ItemKey, string>,
+  plantingRows: PlantingRow[] = []
+): RecipeRow[] {
+  const plantings = new Map(plantingRows.map((row) => [row.seed.key, row]))
+  const stacks = (raw: RawStack[]) => raw.map((s) => ({ key: stackKey(s), quantity: s.quantity }))
+  // What the retired Grows made and the import left out (isCropPlant): a recipe
+  // that takes one (its Husk) would make its Products from nothing
+  const plants = new Set(
+    recipes
+      .filter((raw) => isDeveloperRecipe(raw) && raw.name === 'Grow {0}')
+      .flatMap((raw) => stacks(raw.crafted_item_stacks).map((s) => s.key))
+      .filter((key) => !names.has(key))
+  )
+  return recipes.flatMap((raw) => {
+    let inputs = stacks(raw.consumed_item_stacks)
+    let outputs = stacks(raw.crafted_item_stacks)
+    let building = raw.building_requirement ?? null
+    let hidden = Boolean(raw.hide_without_required_knowledge)
+    if (isDeveloperRecipe(raw)) {
+      const planting = plantingOf(raw, names, plantings)
+      if (!planting) return []
+      ;({ inputs, outputs } = planting)
+      building = null
+      hidden = false
+    } else if (inputs.some((s) => plants.has(s.key))) {
+      return []
+    }
 
-      return {
+    return [
+      {
         kind: 'crafting' as const,
         gameId: raw.id,
         name: resolveRecipeName(raw.name, names.get(outputs[0]?.key), names.get(inputs[0]?.key)),
@@ -511,13 +510,14 @@ export function toCraftingRecipeRows(recipes: RawRow[], names: Map<ItemKey, stri
         buildingTypeId: building?.building_type ?? null,
         buildingTier: building?.tier ?? null,
         isPassive: Boolean(raw.is_passive),
-        hiddenWithoutKnowledge: Boolean(raw.hide_without_required_knowledge),
+        hiddenWithoutKnowledge: hidden,
         shards: 0,
         pavingTier: null,
         inputs,
         outputs,
-      }
-    })
+      },
+    ]
+  })
 }
 
 /**

@@ -44,12 +44,12 @@ export function recipePenalty(graph: RecipeGraph, itemId: number, recipe: GraphR
   }
   // Amber resin from splitting the trunk, not the bark
   if (recipe.name.includes('Tree Bark Output')) penalty += 5
-  // A plant grows from its own seeds, which its harvest gives back, not from
+  // A crop grows from its own seeds, which its harvest gives back, not from
   // 5 wild seeds (decided 2026-11-30)
   if (
     recipe.verb === PLANT_VERB &&
-    !graph.replantedSeed(recipe.id, itemId) &&
-    graph.producers.get(itemId)?.some((p) => graph.replantedSeed(p.recipeId, itemId))
+    !graph.replantedSeed(recipe.id) &&
+    graph.producers.get(itemId)?.some((p) => graph.replantedSeed(p.recipeId))
   ) {
     penalty += 5
   }

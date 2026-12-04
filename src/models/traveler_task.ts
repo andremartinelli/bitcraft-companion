@@ -27,37 +27,42 @@ export async function travelers() {
 }
 
 /**
- * Every task of these skills at these tiers (at least one) that the level
- * reaches: a tier's first tasks can ask for more than its first level (T2 starts at 20, some ask 25)
+ * The game server's rule for a task a traveler can roll (roll_task_id in
+ * BitCraftPublic's traveler_task_state.rs): every required knowledge acquired
+ * and no blocking one. The level range is checked by the query.
  */
-export function tasksAtTiers(tiers: { skillId: number; tier: number; level: number }[]) {
-  return db.travelerTask.findMany({
-    where: {
-      removedAt: null,
-      OR: tiers.map(({ skillId, tier, level }) => ({ skillId, tier, minLevel: { lte: level } })),
-    },
-    orderBy: [{ minLevel: 'asc' }, { gameId: 'asc' }],
-    select: TASK,
-  })
+export function knowledgeAllows(
+  task: { requiredKnowledgeIds: number[]; blockingKnowledgeIds: number[] },
+  acquired: Set<number>
+) {
+  return (
+    task.requiredKnowledgeIds.every((id) => acquired.has(id)) &&
+    !task.blockingKnowledgeIds.some((id) => acquired.has(id))
+  )
 }
 
 /**
- * The tier of each skill's tasks that these completed quest chains unlock
- * (task_tier_unlocks): 1 with none of them. A skill whose tiers no quest
- * unlocks (Hunting) is not in the map.
+ * Every task the travelers can roll for a character with these skill levels
+ * and these acquired secondary knowledges
  */
-export async function unlockedTaskTiers(completedQuestChainIds: number[]) {
-  const unlocks = await db.taskTierUnlock.findMany({
-    where: { removedAt: null },
-    select: { questChainGameId: true, skillId: true, tier: true },
+export async function rollableTasks(
+  levels: { skillId: number; level: number }[],
+  acquiredKnowledgeIds: number[]
+) {
+  const tasks = await db.travelerTask.findMany({
+    where: {
+      removedAt: null,
+      OR: levels.map(({ skillId, level }) => ({
+        skillId,
+        minLevel: { lte: level },
+        maxLevel: { gte: level },
+      })),
+    },
+    orderBy: [{ minLevel: 'asc' }, { gameId: 'asc' }],
+    select: { ...TASK, requiredKnowledgeIds: true, blockingKnowledgeIds: true },
   })
-  const done = new Set(completedQuestChainIds)
-  const tiers = new Map<number, number>()
-  for (const { questChainGameId, skillId, tier } of unlocks) {
-    const reached = done.has(questChainGameId) ? tier : 1
-    tiers.set(skillId, Math.max(tiers.get(skillId) ?? 1, reached))
-  }
-  return tiers
+  const acquired = new Set(acquiredKnowledgeIds)
+  return tasks.filter((task) => knowledgeAllows(task, acquired))
 }
 
 /** The tasks the character has now, as of its last read */
