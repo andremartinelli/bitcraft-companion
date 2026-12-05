@@ -36,8 +36,8 @@ describe('plans', () => {
   beforeEach(async () => {
     await importTables()
     const user = await createUser({
-      email: 'vitor@example.com',
-      fullName: 'Vitor',
+      email: 'davi@example.com',
+      fullName: 'Davi',
       password: 'a-long-enough-password',
     })
     userId = user.id
@@ -62,7 +62,7 @@ describe('plans', () => {
     expect([listed.name, listed._count.items, authorName(listed.updatedBy)]).toEqual([
       'Ferramentas T2',
       1,
-      'Vitor',
+      'Davi',
     ])
   })
 
@@ -200,8 +200,8 @@ describe('plans', () => {
     beforeEach(async () => {
       otherId = (
         await createUser({
-          email: 'andre@example.com',
-          fullName: 'André',
+          email: 'bruno@example.com',
+          fullName: 'Bruno',
           password: 'a-long-enough-password',
         })
       ).id
@@ -238,7 +238,7 @@ describe('plans', () => {
       expect([listed.id, listed.createdById, authorName(listed.createdBy)]).toEqual([
         plan.id,
         userId,
-        'Vitor',
+        'Davi',
       ])
       expect(listed._count.shares).toBe(1)
       expect(await canEditPlan(plan.id, otherId)).toBe(true)
@@ -256,10 +256,10 @@ describe('plans', () => {
       expect(await sharePlan(plan.id, userId, otherId)).toBe(false)
       expect(await sharePlanWithGroup(plan.id, userId, othersGroup.id)).toBe(false)
       await groupWith(userId, otherId)
-      // André is in the group, but the plan is not his
+      // Bruno is in the group, but the plan is not his
       expect(await sharePlan(plan.id, otherId, userId)).toBe(false)
       expect(await sharePlan(plan.id, userId, userId)).toBe(false)
-      // The third account is in a group with André, not with the owner
+      // The third account is in a group with Bruno, not with the owner
       expect(await sharePlan(plan.id, userId, third.id)).toBe(false)
       expect(await db.planShare.count()).toBe(0)
       expect(await db.planGroupShare.count()).toBe(0)
@@ -301,7 +301,7 @@ describe('plans', () => {
       expect(await db.planGroupShare.findMany({ select: { planId: true, groupId: true } })).toEqual(
         [{ planId: plan.id, groupId: clan.id }]
       )
-      // André turned it on in the same group, but the plan is Vitor's: only Vitor's choice counts
+      // Bruno turned it on in the same group, but the plan is Davi's: only Davi's choice counts
       await db.groupMember.updateMany({
         where: { userId: otherId },
         data: { autoSharePlans: true },
@@ -318,9 +318,9 @@ describe('plans', () => {
       await sharePlan(plan.id, userId, otherId)
       await sharePlan(plan.id, userId, third.id)
 
-      // The third account cannot take André out
+      // The third account cannot take Bruno out
       expect(await removePlanShare(plan.id, third.id, otherId)).toBe(false)
-      // André leaves; the owner takes the third one out
+      // Bruno leaves; the owner takes the third one out
       expect(await removePlanShare(plan.id, otherId, otherId)).toBe(true)
       expect(await removePlanShare(plan.id, userId, third.id)).toBe(true)
       expect(await listPlans(otherId)).toEqual([])

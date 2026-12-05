@@ -22,8 +22,8 @@ describe('the recipe each account picked per item', () => {
   beforeEach(async () => {
     await importTables(withSecondStrippedWoodRecipe())
     const user = await createUser({
-      email: 'vitor@example.com',
-      fullName: 'Vitor',
+      email: 'davi@example.com',
+      fullName: 'Davi',
       password: 'a-long-enough-password',
     })
     userId = user.id

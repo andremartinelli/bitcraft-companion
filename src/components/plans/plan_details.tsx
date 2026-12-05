@@ -8,7 +8,7 @@ import { CommitInput } from '@/components/ui/commit_input'
 interface PlanDetailsProps {
   planId: number
   name: string
-  /** "Atualizado em 24/11/2026 por Vitor" */
+  /** "Atualizado em 24/11/2026 por Davi" */
   updated: string
   notes: string | null
 }
