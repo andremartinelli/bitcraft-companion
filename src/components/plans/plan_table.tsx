@@ -8,9 +8,9 @@ export interface PlanRow {
   name: string
   /** Items and buildings */
   count: number
-  /** "24/11/2026 por Vitor" */
+  /** "24/11/2026 por Davi" */
   updated: string
-  /** "de Vitor" (shared with this account), "compartilhado com 1 conta", or nothing */
+  /** "de Davi" (shared with this account), "compartilhado com 1 conta", or nothing */
   sharing: string | null
 }
 

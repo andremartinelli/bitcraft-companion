@@ -42,8 +42,8 @@ const form = (fields: Record<string, string>) => {
 }
 
 const valid = {
-  fullName: 'Vitor',
-  email: 'Vitor@Example.com',
+  fullName: 'Davi',
+  email: 'Davi@Example.com',
   password: 'oito8888',
   passwordConfirmation: 'oito8888',
 }
@@ -69,8 +69,8 @@ describe('sign-up', () => {
   test('anyone creates an account, starts logged in and goes to the plans', async () => {
     expect(await redirectedTo(createAccount(EMPTY, form(valid)))).toBe('/plans')
 
-    const user = await db.user.findUniqueOrThrow({ where: { email: 'vitor@example.com' } })
-    expect([user.fullName, user.signupIp]).toEqual(['Vitor', '203.0.113.7'])
+    const user = await db.user.findUniqueOrThrow({ where: { email: 'davi@example.com' } })
+    expect([user.fullName, user.signupIp]).toEqual(['Davi', '203.0.113.7'])
     expect(await verifyPassword('oito8888', user.password)).toBe(true)
     expect(await readSessionToken(request.cookies.get(SESSION_COOKIE))).toBe(user.id)
     // No nick: no character, and BitJita is not asked
@@ -90,7 +90,7 @@ describe('sign-up', () => {
       ).toBe(next)
 
       const user = await db.user.findUniqueOrThrow({
-        where: { email: 'vitor@example.com' },
+        where: { email: 'davi@example.com' },
         select: { gamePlayer: { select: { username: true, entityId: true } } },
       })
       expect(user.gamePlayer).toEqual(PLAYER_ONE)
@@ -104,8 +104,8 @@ describe('sign-up', () => {
       expect(await createAccount(EMPTY, form({ ...valid, gamePlayerUsername: 'Ninguem' }))).toEqual(
         {
           error: 'Nenhum personagem chamado "Ninguem" na BitJita.',
-          fullName: 'Vitor',
-          email: 'Vitor@Example.com',
+          fullName: 'Davi',
+          email: 'Davi@Example.com',
           gamePlayerUsername: 'Ninguem',
         }
       )
@@ -168,7 +168,7 @@ describe('sign-up', () => {
 
       expect(
         (await createAccount(EMPTY, form({ ...valid, gamePlayerUsername: 'Nimbus' }))).error
-      ).toBe('Já existe uma conta com o e-mail vitor@example.com.')
+      ).toBe('Já existe uma conta com o e-mail davi@example.com.')
       expect(request.bitjita!.calls).toHaveLength(0)
     })
 
@@ -202,8 +202,8 @@ describe('sign-up', () => {
       )
     ).toEqual({
       error: 'A senha precisa ter pelo menos 8 caracteres.',
-      fullName: 'Vitor',
-      email: 'Vitor@Example.com',
+      fullName: 'Davi',
+      email: 'Davi@Example.com',
       gamePlayerUsername: '',
     })
     expect(
@@ -215,7 +215,7 @@ describe('sign-up', () => {
 
     await redirectedTo(createAccount(EMPTY, form(valid)))
     expect((await createAccount(EMPTY, form(valid))).error).toBe(
-      'Já existe uma conta com o e-mail vitor@example.com.'
+      'Já existe uma conta com o e-mail davi@example.com.'
     )
     expect(request.cookies.size).toBe(1)
     expect(await db.user.count()).toBe(1)

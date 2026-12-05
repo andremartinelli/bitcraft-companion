@@ -21,7 +21,7 @@ describe('"Minhas profissões"', () => {
 
   beforeEach(async () => {
     await importTables()
-    userId = (await user('vitor@example.com')).id
+    userId = (await user('davi@example.com')).id
   })
 
   test('lists the skills that craft or gather, without ANY and Construction', async () => {

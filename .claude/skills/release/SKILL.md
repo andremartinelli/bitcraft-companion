@@ -5,7 +5,7 @@ description: Sends the repository owner the link to publish a BitCraft Companion
 
 # Release
 
-The repository owner publishes the release (the deploy steps are in their private notes, folder `projetos/bitcraft-companion`). This skill only builds the link. Do not run the Release workflow, do not create a tag and do not open the release.
+The repository owner publishes the release (the deploy steps are kept outside this repository). This skill only builds the link. Do not run the Release workflow, do not create a tag and do not open the release.
 
 The owner reads the replies, so the messages below stay in Portuguese.
 

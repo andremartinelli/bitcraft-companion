@@ -30,7 +30,7 @@ describe('POST /api/inventory/sync', () => {
   beforeEach(async () => {
     await importTables()
     const user = await createUser({
-      email: 'vitor@example.com',
+      email: 'davi@example.com',
       password: 'a-long-enough-password',
     })
     userId = user.id
