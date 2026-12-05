@@ -217,4 +217,4 @@ The rule: percent decimals are 0 below 99, 1 from 99, 2 when 1 decimal would pri
 
 - [ ] `CLAUDE.md` rarity section: "Por degrau" view, chance lines, "Voltar um lote" with `plan_rarity_batches`, notes only the goal line, the preview's T4 plan.
 - [ ] `npm run typecheck && npm run lint && npm test` — all green; `graphify update .`.
-- [ ] Push; open the PR (template headings if any) with the design link; wait for the branch's Vercel preview of the last commit and send the owner its link (`bitcraft-companion-git-claude-f75295-andremartinellis-projects.vercel.app`) with the T4 plan to look at.
+- [ ] Push; open the PR (template headings if any) with the design link; wait for the branch's Vercel preview of the last commit and send the owner its link with the T4 plan to look at.

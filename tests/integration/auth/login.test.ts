@@ -9,9 +9,9 @@ const minutesLater = (start: Date, minutes: number) => new Date(start.getTime() 
 
 describe('accounts', () => {
   test('an account is created with a hash, never the password', async () => {
-    const user = await createUser({ email: '  Andre@Example.com ', fullName: 'André', password })
+    const user = await createUser({ email: '  Bruno@Example.com ', fullName: 'Bruno', password })
 
-    expect(user.email).toBe('andre@example.com')
+    expect(user.email).toBe('bruno@example.com')
     const stored = await db.user.findUniqueOrThrow({ where: { id: user.id } })
     expect(stored.password).not.toContain(password)
     expect(await verifyPassword(password, stored.password)).toBe(true)

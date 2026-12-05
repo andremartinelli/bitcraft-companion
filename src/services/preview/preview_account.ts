@@ -14,7 +14,7 @@ const PLANS: { key: QuickPlanKey; styles: readonly (typeof METAL_STYLES)[number]
   { key: 'homestead', styles: [METAL_STYLES[0]] },
 ]
 
-/** "Catarrose, Veeto" → ["Catarrose", "Veeto"] */
+/** "Nimbus, Quartz" → ["Nimbus", "Quartz"] */
 export function playerNames(value: string | undefined) {
   return (value ?? '')
     .split(',')

@@ -41,19 +41,19 @@ async function redirectedTo(action: Promise<unknown>) {
 }
 
 describe('account actions', () => {
-  let vitorId: number
-  let andreId: number
+  let daviId: number
+  let brunoId: number
 
   const as = async (id: number) => {
     request.token = await createSessionToken(id)
   }
 
   beforeEach(async () => {
-    vitorId = (await createUser({ email: 'vitor@example.com', password: 'a-long-enough-password' }))
+    daviId = (await createUser({ email: 'davi@example.com', password: 'a-long-enough-password' }))
       .id
-    andreId = (await createUser({ email: 'andre@example.com', password: 'a-long-enough-password' }))
+    brunoId = (await createUser({ email: 'bruno@example.com', password: 'a-long-enough-password' }))
       .id
-    await as(vitorId)
+    await as(daviId)
   })
 
   test('creating a group: a name of up to 60 characters', async () => {
@@ -65,8 +65,8 @@ describe('account actions', () => {
     const group = await db.group.findFirstOrThrow({ include: { members: true } })
     expect([group.name, group.ownerId, group.members.map((m) => m.userId)]).toEqual([
       'Clã',
-      vitorId,
-      [vitorId],
+      daviId,
+      [daviId],
     ])
   })
 
@@ -77,15 +77,15 @@ describe('account actions', () => {
     expect((await createGroupInvite(group.id, EMPTY, form({ email: 'nope' }))).error).toBe(
       'Informe um e-mail válido.'
     )
-    const invited = await createGroupInvite(group.id, EMPTY, form({ email: 'ANDRE@example.com' }))
+    const invited = await createGroupInvite(group.id, EMPTY, form({ email: 'BRUNO@example.com' }))
     expect(invited).toEqual({
       error: null,
-      notice: 'Convite criado. Mande este link para andre@example.com:',
+      notice: 'Convite criado. Mande este link para bruno@example.com:',
       token: expect.any(String),
       value: '',
     })
 
-    await as(andreId)
+    await as(brunoId)
     expect(await redirectedTo(acceptGroupInvite('not-the-token'))).toBe('/account')
     expect(await db.groupMember.count()).toBe(1)
     expect(await redirectedTo(acceptGroupInvite(invited.token!))).toBe('/account')
@@ -96,11 +96,11 @@ describe('account actions', () => {
         select: { userId: true, autoSharePlans: true },
       })
     ).toEqual([
-      { userId: vitorId, autoSharePlans: false },
-      { userId: andreId, autoSharePlans: true },
+      { userId: daviId, autoSharePlans: false },
+      { userId: brunoId, autoSharePlans: true },
     ])
 
-    await destroyGroupMember(group.id, andreId)
+    await destroyGroupMember(group.id, brunoId)
     expect(await db.groupMember.count()).toBe(1)
   })
 })
