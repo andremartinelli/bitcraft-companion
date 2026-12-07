@@ -10,6 +10,7 @@ import {
   toCraftingRecipeRows,
   toExtractionRecipeRows,
   toHuntingRows,
+  toResourceOriginRows,
   toTravelerTaskRows,
   toTravelerTradeRows,
   toItemListRows,
@@ -104,6 +105,8 @@ export default class GameDataImporter {
       placements: await source.read('placeable_placement_desc'),
       interactions: await source.read('placeable_interaction_desc'),
       growths: await source.read('placeable_growth_desc'),
+      resources: await source.read('resource_desc'),
+      resourceGrowths: await source.read('resource_growth_recipe_desc'),
     }
 
     // Transform everything first: a format error must stop the import before any write.
@@ -129,6 +132,7 @@ export default class GameDataImporter {
       tables.taskKnowledges
     )
     const travelerTradeRows = toTravelerTradeRows(tables.trades)
+    const resourceOriginRows = toResourceOriginRows(tables.resources, tables.resourceGrowths)
 
     return this.client.$transaction(
       async (tx) => {
@@ -169,6 +173,11 @@ export default class GameDataImporter {
         this.onProgress(`Coletas e caça (${extractionRows.length})`)
         await upsertExtractionRecipes(tx, extractionRows, itemIds, lookups, stamp, summary)
 
+        this.onProgress(`Origens dos recursos (${resourceOriginRows.length})`)
+        // Nothing points at them: replaced whole
+        await tx.resourceOrigin.deleteMany()
+        await tx.resourceOrigin.createMany({ data: resourceOriginRows })
+
         this.onProgress(`Tasks dos viajantes (${travelerTaskRows.length})`)
         await upsertTravelerTasks(tx, travelerTaskRows, itemIds, stamp, summary)
 
@@ -208,6 +217,7 @@ export default class GameDataImporter {
           hunting: extractionRows.filter((row) => row.source === 'enemy').length,
           travelerTasks: travelerTaskRows.length,
           travelerTrades: travelerTradeRows.length,
+          resourceOrigins: resourceOriginRows.length,
         }
         // finished_at last: the app switches to this import (and its graph) only now
         await tx.gameDataImport.update({

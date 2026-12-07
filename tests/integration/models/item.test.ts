@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { GET } from '@/app/api/items/search/route'
+import { bitjitaMapUrl } from '@/lib/bitjita_map'
 import { db } from '@/lib/db'
 import { createUser } from '@/services/auth/create_user'
 import { createSessionToken, SESSION_COOKIE } from '@/services/auth/session_token'
@@ -12,7 +13,7 @@ import {
   searchBuildings,
   searchItems,
 } from '@/models/item'
-import { importTables, withHunting } from '../../helpers/game_data'
+import { importTables, withHunting, withResourceOrigins } from '../../helpers/game_data'
 
 const itemByGameId = (gameId: number) =>
   db.item.findUniqueOrThrow({ where: { kind_gameId: { kind: 'item', gameId } } })
@@ -66,6 +67,20 @@ describe('items', () => {
     })
     expect(await mapSources((await cargo(1010)).id)).toEqual({ resources: [], enemies: [] })
     expect(await mapSources((await itemByGameId(1010)).id)).toEqual({ resources: [], enemies: [] })
+  })
+
+  test('a resource born from another also marks, on the map, what it is born from', async () => {
+    await importTables(withResourceOrigins())
+
+    // Smooth Gypsite: the Fine Gypsite Pit grows from the pit that depleted Garnet Sand may leave
+    const gypsite = await mapSources((await itemByGameId(706688339)).id)
+    expect(gypsite).toEqual({ resources: [93502474, 541862086, 1999373592], enemies: [] })
+    expect(bitjitaMapUrl(gypsite, null)).toContain('res=93502474,541862086,1999373592')
+    // A cycle ends: Exposed ← Cracked ← Hardened ← Exposed
+    expect(await mapSources((await itemByGameId(1985074940)).id)).toEqual({
+      resources: [716999604, 1688237161, 1772923809],
+      enemies: [],
+    })
   })
 
   test('an item that left the game has no page', async () => {

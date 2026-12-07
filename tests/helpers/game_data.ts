@@ -87,6 +87,95 @@ export function withHunting(tables: Record<GameTable, RawRow[]> = fixtureTables(
 }
 
 /**
+ * Resources born from others, as in the real game data (ids too). Depleted
+ * Garnet Sand may leave an Inactive Fine Gypsite Pit (13.59%), which grows into
+ * a Fine Gypsite Pit; digging it gives a "Smooth Gypsite Drop" list (Smooth
+ * Gypsite, 1 in 5,000). And a cycle: a depleted Cracked Rough Quarry Rock
+ * leaves an Exposed one, which grows Hardened, which grows Cracked (Cracked
+ * grows Hardened too); mining the Exposed one gives Rough Braxite.
+ */
+export function withResourceOrigins(tables: Record<GameTable, RawRow[]> = fixtureTables()) {
+  const [GARNET_SAND, INACTIVE_PIT, PIT] = [541862086, 93502474, 1999373592]
+  const [CRACKED, EXPOSED, HARDENED] = [1688237161, 716999604, 1772923809]
+  const resource = (id: number, name: string, leaves = 0, chance = 1) => ({
+    id,
+    name,
+    tier: 4,
+    tag: 'Resource',
+    on_destroy_yield_resource_id: leaves,
+    on_destroy_yield_resource_chance: chance,
+  })
+  const growth = (id: number, from: number, to: number) => ({
+    id,
+    resource_id: from,
+    time: [10, 10],
+    grown_resource_id: to,
+    grown_resource_chance: 1,
+  })
+  const item = (id: number, name: string, list = 0) => ({
+    id,
+    name,
+    description: '',
+    tier: 4,
+    tag: 'Material',
+    rarity: 'Common',
+    item_list_id: list,
+  })
+  const gathering = (id: number, resourceId: number, verb: string, itemId: number) => ({
+    id,
+    resource_id: resourceId,
+    verb_phrase: verb,
+    level_requirements: [],
+    tool_requirements: [],
+    consumed_item_stacks: [],
+    extracted_item_stacks: [
+      {
+        item_stack: { item_id: itemId, quantity: 1, item_type: 'Item', durability: 0 },
+        probability: 1,
+      },
+    ],
+  })
+
+  tables.resource_desc.push(
+    resource(GARNET_SAND, 'Garnet Sand', INACTIVE_PIT, 0.1359),
+    resource(INACTIVE_PIT, 'Inactive Fine Gypsite Pit'),
+    resource(PIT, 'Fine Gypsite Pit'),
+    resource(CRACKED, 'Cracked Rough Quarry Rock', EXPOSED),
+    resource(EXPOSED, 'Exposed Rough Quarry Rock'),
+    resource(HARDENED, 'Hardened Rough Quarry Rock')
+  )
+  tables.resource_growth_recipe_desc.push(
+    growth(1114527948, INACTIVE_PIT, PIT),
+    growth(86711788, EXPOSED, HARDENED),
+    growth(761582512, HARDENED, CRACKED),
+    growth(1845850074, CRACKED, HARDENED),
+    // A resource that grows into nothing (despawns)
+    growth(9999, PIT, 0)
+  )
+  tables.item_desc.push(
+    item(1952387304, 'Smooth Gypsite Drop', 374611557),
+    item(706688339, 'Smooth Gypsite'),
+    item(1985074940, 'Rough Braxite')
+  )
+  tables.item_list_desc.push({
+    id: 374611557,
+    name: 'Smooth Gypsite Drop',
+    possibilities: [
+      { probability: 4999, items: [] },
+      {
+        probability: 1,
+        items: [{ item_id: 706688339, quantity: 1, item_type: 'Item', durability: 0 }],
+      },
+    ],
+  })
+  tables.extraction_recipe_desc.push(
+    gathering(912157791, PIT, 'Dig', 1952387304),
+    gathering(594048654, EXPOSED, 'Mine', 1985074940)
+  )
+  return tables
+}
+
+/**
  * Armor pieces and tools in the shape of the real game data, for the quick
  * plans: craft results, a drop variant with no recipe, a recraft-only item,
  * two rarities of the same craft (T3) and a hand-made Flint tool next to the
