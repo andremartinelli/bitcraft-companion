@@ -17,7 +17,7 @@ type Tx = Prisma.TransactionClient
 
 const author = { select: { fullName: true, email: true } } as const
 
-/** "Vitor", or the e-mail of an account without a name */
+/** "Davi", or the e-mail of an account without a name */
 export const authorName = (user: { fullName: string | null; email: string } | null) =>
   user ? (user.fullName ?? user.email) : null
 

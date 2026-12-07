@@ -58,8 +58,8 @@ describe('plan actions', () => {
   beforeEach(async () => {
     await importTables(withSetsAndTools())
     const user = await createUser({
-      email: 'vitor@example.com',
-      fullName: 'Vitor',
+      email: 'davi@example.com',
+      fullName: 'Davi',
       password: 'a-long-enough-password',
     })
     userId = user.id
@@ -230,8 +230,8 @@ describe('plan actions', () => {
     beforeEach(async () => {
       otherId = (
         await createUser({
-          email: 'andre@example.com',
-          fullName: 'André',
+          email: 'bruno@example.com',
+          fullName: 'Bruno',
           password: 'a-long-enough-password',
         })
       ).id
@@ -240,7 +240,7 @@ describe('plan actions', () => {
     const as = async (id: number) => {
       request.token = await createSessionToken(id)
     }
-    /** Vitor's group, with André in it */
+    /** Davi's group, with Bruno in it */
     const clan = async () => {
       const group = (await insertGroup(userId, 'Clã')).group!
       await db.groupMember.create({ data: { groupId: group.id, userId: otherId } })

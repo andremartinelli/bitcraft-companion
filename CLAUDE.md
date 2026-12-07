@@ -5,8 +5,8 @@ Companion app for BitCraft Online 1.0, with open sign-up. It looks up recipes an
 - Approved design: `docs/design/2026-11-24-vercel.md`. The old AdonisJS app's design docs exist only in git history.
 - Reference prototype (look and behavior): `docs/reference/bitcraft-receitas.html`.
 - **History:** the old AdonisJS app was ported and removed from the repository in the merge to `main` (2026-11-24). To look at it, check the git history before that merge (the `legacy/` folder on branch `claude/fork-vercel-e03995`, or `main` up to commit `c4a56b3`).
-- **Language:** code, comments, documentation, commits and PRs are in English. The app's interface is in Portuguese (pt-BR) and stays that way; so do messages only the owner reads (CLI script errors, Telegram or merge-bot notices). `README.md` is English and `README.pt-BR.md` is Portuguese, each linking to the other.
-- **Private notes:** the deploy and release steps (Vercel, Neon, GitHub secrets, previews, production data import) are not in this repository. They are in the owner's private notes, folder `projetos/bitcraft-companion`.
+- **Language:** code, comments, documentation, commits and PRs are in English. The app's interface is in Portuguese (pt-BR) and stays that way; so do messages only the owner reads (such as CLI script errors). `README.md` is English and `README.pt-BR.md` is Portuguese, each linking to the other.
+- **Private notes:** the deploy and release steps (Vercel, Neon, GitHub secrets, previews, production data import) are not in this repository. They are kept outside it.
 
 ## Claude Code cloud sessions
 
@@ -53,7 +53,7 @@ Development runs in Claude Code cloud sessions (claude.ai/code), in an environme
   Read only the lines the graph pointed to, and repeat this rule in the request of every subagent that explores the code. The `PreToolUse` hooks in `.claude/settings.json` remind of this (`scripts/workspace/graphify-hook.sh`, which does nothing where graphify is not installed).
 - `graphify-out/GRAPH_REPORT.md` only for an architecture overview.
 - **After changing code,** run `graphify update .`.
-- Each session's graph does not read the `.md` files with AI. `/graphify .` does the full read with subagents and spends the plan: only when the owner asks.
+- Each session's graph does not read the `.md` files with AI. `/graphify .` does the full read with subagents and spends AI tokens: only when the owner asks.
 - **Changing versions:** read the new one's changelog and hooks, change `GRAPHIFY_VERSION` and prove it in a fresh session.
 
 ## Stack

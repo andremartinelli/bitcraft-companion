@@ -24,8 +24,8 @@ describe('recipe choice actions', () => {
   beforeEach(async () => {
     await importTables(withSecondStrippedWoodRecipe())
     const user = await createUser({
-      email: 'vitor@example.com',
-      fullName: 'Vitor',
+      email: 'davi@example.com',
+      fullName: 'Davi',
       password: 'a-long-enough-password',
     })
     userId = user.id

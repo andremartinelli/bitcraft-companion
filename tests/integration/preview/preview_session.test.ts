@@ -33,8 +33,8 @@ const visit = (path: string) => thrown(GET(new NextRequest(`http://localhost:310
 const RARITY_WARNING = expect.stringMatching(/^Plano de raridade das ferramentas T4: .+/)
 
 const PLAYERS: Record<string, PlayerInfo> = {
-  catarrose: { entityId: '101', username: 'Catarrose', regionId: 1, claims: [] },
-  veeto: { entityId: '102', username: 'Veeto', regionId: 1, claims: [] },
+  nimbus: { entityId: '101', username: 'Nimbus', regionId: 1, claims: [] },
+  quartz: { entityId: '102', username: 'Quartz', regionId: 1, claims: [] },
 }
 const source = {
   name: 'fake',
@@ -80,10 +80,10 @@ describe('the test account', () => {
   beforeEach(() => importTables(withSetsAndTools()))
 
   test('its character, the others in its group, and the same plans after every build', async () => {
-    expect(playerNames(' Catarrose, Veeto ,, ')).toEqual(['Catarrose', 'Veeto'])
+    expect(playerNames(' Nimbus, Quartz ,, ')).toEqual(['Nimbus', 'Quartz'])
 
-    await preparePreviewAccount(['Catarrose', 'Veeto', 'Ninguem'], source)
-    const { userId, warnings } = await preparePreviewAccount(['Catarrose', 'Veeto'], source)
+    await preparePreviewAccount(['Nimbus', 'Quartz', 'Ninguem'], source)
+    const { userId, warnings } = await preparePreviewAccount(['Nimbus', 'Quartz'], source)
 
     // The fixtures have no T4 tools: the rarity plan is a warning, not an error
     expect(warnings).toEqual([RARITY_WARNING])
@@ -92,8 +92,8 @@ describe('the test account', () => {
       include: { gamePlayer: true },
     })
     expect(user.id).toBe(userId)
-    expect(user.gamePlayer?.username).toBe('Catarrose')
-    // One group, made again: the test account and Veeto's
+    expect(user.gamePlayer?.username).toBe('Nimbus')
+    // One group, made again: the test account and Quartz's
     const group = await db.group.findFirstOrThrow({
       where: { ownerId: userId },
       include: { members: { include: { user: { include: { gamePlayer: true } } } } },
@@ -101,8 +101,8 @@ describe('the test account', () => {
     expect(group.name).toBe(PREVIEW_GROUP)
     expect(await db.group.count({ where: { ownerId: userId } })).toBe(1)
     expect(group.members.map((m) => m.user.gamePlayer?.username).sort()).toEqual([
-      'Catarrose',
-      'Veeto',
+      'Nimbus',
+      'Quartz',
     ])
     const plans = await db.plan.findMany({
       where: { createdById: userId },
